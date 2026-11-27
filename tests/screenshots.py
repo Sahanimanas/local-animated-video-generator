@@ -1,29 +1,24 @@
-"""Screenshots of every page, headless:
+"""Screenshots of the app, drawn off screen with the real Windows style (no window appears):
 
-    set QT_QPA_PLATFORM=offscreen
-    set LAVG_ENGINE_PYTHON=C:\\path\\to\\engine\\python.exe
-    .venv-app\\Scripts\\python tests\\screenshots.py [project folder] [--live-render]
+    .venv-app\Scripts\python tests\screenshots.py <project folder> [--live-render]
 
-Opens the project (a fresh copy of the sample if none is given), visits each page and saves
-docs/screenshots/<nn>-<page>.png. With --live-render it starts a 480p render and captures the Generate
-page part-way through, then cancels it.
+Saves docs/screenshots/*.png: the start screen, the main window in light and dark, the Output panel while
+a render runs (with --live-render: a 480p render that is stopped part-way), and the dialogs.
 """
 import os
 import sys
-import tempfile
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 WORK = ROOT / "tests" / "_work"
 WORK.mkdir(parents=True, exist_ok=True)
-if "LAVG_SETTINGS" not in os.environ:  # a fresh settings file, so the recent list shows only this run
+if "LAVG_SETTINGS" not in os.environ:  # a fresh settings file, so Recent shows only this run's projects
     (WORK / "shots-settings.ini").unlink(missing_ok=True)
     os.environ["LAVG_SETTINGS"] = str(WORK / "shots-settings.ini")
 
-from PySide6.QtCore import QEventLoop, QTimer  # noqa: E402
+from PySide6.QtCore import QEventLoop, Qt, QTimer  # noqa: E402
 from PySide6.QtGui import QTextCursor  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
@@ -45,102 +40,91 @@ def wait_for(cond, timeout_s: float):
     return False
 
 
+def offscreen(w):
+    w.setAttribute(Qt.WA_DontShowOnScreen)
+    w.show()
+    return w
+
+
+def save(w, name):
+    pump(300)
+    path = OUT / f"{name}.png"
+    w.grab().save(str(path))
+    print("saved", path)
+
+
 def main() -> int:
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    if len(sys.argv) < 2:
+        raise SystemExit(__doc__)
+    folder = Path(sys.argv[1]).resolve()
     live = "--live-render" in sys.argv
     app = QApplication(sys.argv)
-    from app.ui import theme
-    theme.apply(app)
+    from app.ui.state import AppState
+    from app.ui.theme import theme
+    state = AppState()
+    theme.install(app, "light")
+    from app.ui.dialogs import CheckSetupDialog, NewProjectDialog, OptionsDialog
     from app.ui.main_window import MainWindow
-    from app.ui.pages.projects import NewProjectDialog
 
-    if args:
-        folder = Path(args[0])
-    else:
-        folder = Path(tempfile.mkdtemp(prefix="shots-", dir=WORK)) / "the-pythagorean-theorem"
-    win = MainWindow()
-    win.resize(1360, 860)
-    win.show()
+    for extra in (WORK / "e2e" / "the-pythagorean-theorem", folder):
+        if extra.exists():
+            state.settings.add_recent(str(extra))
     OUT.mkdir(parents=True, exist_ok=True)
+    for old in OUT.glob("*.png"):
+        old.unlink()
+    win = offscreen(MainWindow(state, interactive=False))
+    win.resize(1440, 900)
+    save(win, "01-start")
 
-    def shot(name):
-        pump(250)
-        win.grab().save(str(OUT / f"{name}.png"))
-        print("saved", OUT / f"{name}.png")
-
-    if args:
-        win.open_project(str(folder))
-    else:
-        win.create_project(str(folder), "The Pythagorean theorem")
-    win.go("projects")
-    shot("01-projects")
-
-    dlg = NewProjectDialog(win)
-    dlg.show()
-    pump(250)
-    dlg.grab().save(str(OUT / "02-new-project.png"))
-    print("saved", OUT / "02-new-project.png")
-    dlg.close()
-
-    win.go("script")
-    sp = win.pages["script"]
-    sp.list.setCurrentRow(1)
-    sp.editor.visual.setFocus()
-    cur = sp.editor.visual.textCursor()
+    win.open_project(str(folder))
+    seg = win.segments.tree
+    seg.setCurrentItem(seg.topLevelItem(1))
+    ed = win.editor.form.visual
+    ed.setFocus()
+    cur = ed.textCursor()
     cur.movePosition(QTextCursor.MoveOperation.Start)
-    cur.movePosition(QTextCursor.MoveOperation.Down)
-    sp.editor.visual.setTextCursor(cur)
-    shot("03-script-segments")
-    scroll = sp.editor.parentWidget().parentWidget()  # the QScrollArea round the segment editor
-    scroll.verticalScrollBar().setValue(scroll.verticalScrollBar().maximum())
-    shot("03b-script-pieces")
-    menu = sp.editor.insert.menu()
-    menu.popup(sp.editor.insert.mapToGlobal(sp.editor.insert.rect().bottomLeft()))
-    pump(200)
-    sub = menu.actions()[3].menu()  # Characters and scenes
-    sub.popup(menu.mapToGlobal(menu.rect().topRight()))
-    pump(300)
-    menu.grab().save(str(OUT / "04-insert-piece-menu.png"))
-    sub.grab().save(str(OUT / "04b-insert-piece-submenu.png"))
-    print("saved", OUT / "04-insert-piece-menu.png")
-    sub.hide()
-    menu.hide()
-    sp.tabs.setCurrentIndex(1)
-    shot("05-script-raw-json")
-    sp.tabs.setCurrentIndex(2)
-    shot("06-script-problems")
-    sp.tabs.setCurrentIndex(0)
+    cur.movePosition(QTextCursor.MoveOperation.Down, n=3)
+    ed.setTextCursor(cur)
+    save(win, "02-main-light")
+    theme.set_mode("dark")
+    save(win, "03-main-dark")
+    theme.set_mode("light")
 
-    win.go("voice")
-    shot("07-voice")
-    win.go("generate")
-    shot("08-generate")
     if live:
-        gp = win.pages["generate"]
-        gp.render("480p")
-        wait_for(lambda: gp.bar.value() > 350 or not win.gen.busy, 600)
-        shot("09-generate-rendering")
+        win.render("480p")
+        wait_for(lambda: win.progress.value() > 380 or not win.gen.busy, 600)
+        save(win, "04-output-running")
         win.gen.cancel()
         wait_for(lambda: not win.gen.busy, 30)
         pump(500)
-    win.go("preview")
-    pump(1500)
-    shot("10-preview")
-    win.go("doctor")
-    win.pages["doctor"].run()
+
+    win.editor.setCurrentIndex(1)
+    save(win, "05-raw-json")
+    win.editor.setCurrentIndex(0)
+
+    menu = win.editor.form.insert.menu()
+    menu.popup(win.editor.form.insert.mapToGlobal(win.editor.form.insert.rect().bottomLeft()))
+    pump(200)
+    sub = menu.actions()[3].menu()
+    sub.popup(menu.mapToGlobal(menu.rect().topRight()))
+    pump(300)
+    save(sub, "06-insert-piece-menu")
+    sub.hide()
+    menu.hide()
+
+    dlg = offscreen(CheckSetupDialog(state, win.gen, win))
+    dlg.run()
     wait_for(lambda: not win.gen.busy, 60)
-    shot("11-doctor")
-    win.go("settings")
-    shot("12-settings")
-    # a failure, as the user sees it: the engine Python is missing
-    keep = win.state.settings.engine_python
-    win.state.settings.engine_python = r"C:\missing\python.exe"
-    win.go("generate")
-    win.pages["generate"].narrate()
-    wait_for(lambda: not win.gen.busy, 10)
-    shot("13-generate-error")
-    win.state.settings.engine_python = keep
-    win.state._set_dirty(False)
+    save(dlg, "07-check-setup")
+    dlg.close()
+    dlg = offscreen(OptionsDialog(state, win))
+    save(dlg, "08-options")
+    dlg.close()
+    dlg = offscreen(NewProjectDialog(win))
+    save(dlg, "09-new-project")
+    dlg.close()
+
+    state._set_dirty(False)
     win.close()
     return 0
 

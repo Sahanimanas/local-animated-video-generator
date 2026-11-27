@@ -1,14 +1,17 @@
-"""The app's icons: one line-icon family (24px grid, 2px round strokes, in the style of Lucide), drawn
-from SVG at runtime in whatever colour the place needs. No emoji anywhere in the UI."""
+"""The app's icons: one outline family (24-unit grid, 1.6 strokes, round caps, in the manner of Lucide and
+Fluent), drawn from SVG at 16px in the theme's text colour and redrawn when the theme changes. No emoji."""
 from __future__ import annotations
 
+import weakref
 from functools import lru_cache
 
 from PySide6.QtCore import QByteArray, QRectF, QSize, Qt
 from PySide6.QtGui import QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
-from .theme import T
+from .theme import theme
+
+SIZE = QSize(16, 16)
 
 _P = {
     "folder": '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
@@ -44,17 +47,24 @@ _P = {
     "film": '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>',
     "x": '<path d="M18 6L6 18M6 6l12 12"/>',
     "check": '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    "file-plus": '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 12v6M9 15h6"/>',
+    "terminal": '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/>',
+    "help": '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/>',
+    "gear": '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+    "dot": '<circle cx="12" cy="12" r="5" fill="{c}" stroke="none"/>',
     "braces": '<path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5a2 2 0 0 0 2 2h1M16 3h1a2 2 0 0 1 2 2v5a2 2 0 0 0 2 2 2 2 0 0 0-2 2v5a2 2 0 0 1-2 2h-1"/>',
 }
+
+
 
 
 def svg(name: str, color: str) -> str:
     body = _P[name].replace("{c}", color)
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" '
-            f'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">{body}</svg>')
+            f'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">{body}</svg>')
 
 
-def pixmap(name: str, color: str, size: int = 20, ratio: float = 2.0) -> QPixmap:
+def pixmap(name: str, color: str, size: int = 16, ratio: float = 2.0) -> QPixmap:
     r = QSvgRenderer(QByteArray(svg(name, color).encode()))
     pm = QPixmap(int(size * ratio), int(size * ratio))
     pm.fill(Qt.transparent)
@@ -67,22 +77,52 @@ def pixmap(name: str, color: str, size: int = 20, ratio: float = 2.0) -> QPixmap
 
 
 @lru_cache(maxsize=None)
-def icon(name: str, color: str = T["text"], selected: str | None = None, disabled: str = "#9AA4B5") -> QIcon:
+def _icon(name: str, color: str, disabled: str) -> QIcon:
     ic = QIcon()
     for sz in (16, 20, 24):
         ic.addPixmap(pixmap(name, color, sz), QIcon.Normal, QIcon.Off)
         ic.addPixmap(pixmap(name, disabled, sz), QIcon.Disabled, QIcon.Off)
-        if selected:
-            ic.addPixmap(pixmap(name, selected, sz), QIcon.Selected, QIcon.Off)
     return ic
 
 
+def icon(name: str, color: str | None = None) -> QIcon:
+    """The icon in the theme's text colour (or `color`), with a faded copy for the disabled state."""
+    disabled = "#6E6E6E" if theme.dark else "#A0A0A0"
+    return _icon(name, color or theme.fg(), disabled)
+
+
+_live: list = []  # (weakref to a widget or action, icon name, colour key)
+
+
+def bind(obj, name: str, status: str | None = None):
+    """Give obj (an action or a button) the icon now, and again whenever the theme changes."""
+    obj.setIcon(icon(name, theme.status(status) if status else None))
+    _live.append((weakref.ref(obj), name, status))
+    return obj
+
+
+def _refresh():
+    keep = []
+    for ref, name, status in _live:
+        obj = ref()
+        if obj is None:
+            continue
+        try:
+            obj.setIcon(icon(name, theme.status(status) if status else None))
+        except RuntimeError:  # the C++ object is gone
+            continue
+        keep.append((ref, name, status))
+    _live[:] = keep
+
+
+theme.changed.connect(_refresh)
+
+
 def app_mark(size: int = 64) -> QPixmap:
-    """The app's mark: a blue tile with a play triangle and an orange spark."""
-    s = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
-         f'<rect width="64" height="64" rx="16" fill="{T["primary"]}"/>'
-         f'<path d="M25 19l20 13-20 13z" fill="#FFFFFF"/>'
-         f'<circle cx="48" cy="16" r="6" fill="{T["accent"]}"/></svg>')
+    """The app's mark: a blue tile with a play triangle."""
+    s = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+         '<rect width="64" height="64" rx="12" fill="#0A55EB"/>'
+         '<path d="M25 19l20 13-20 13z" fill="#FFFFFF"/></svg>')
     r = QSvgRenderer(QByteArray(s.encode()))
     pm = QPixmap(size * 2, size * 2)
     pm.fill(Qt.transparent)
@@ -92,6 +132,3 @@ def app_mark(size: int = 64) -> QPixmap:
     p.end()
     pm.setDevicePixelRatio(2)
     return pm
-
-
-ICON_SIZE = QSize(18, 18)
