@@ -24,7 +24,7 @@ CUE_KEY = re.compile(r'"t"\s*:\s*"([a-z_]+)"')
 
 class SegmentEditor(QWidget):
     """The selected segment's fields. Emits edited(dict) with the whole segment after every change."""
-    edited = Signal(dict)
+    edited = Signal(object)  # object, not dict: a dict would go through QVariantMap and lose its key order
 
     def __init__(self, parent=None):
         super().__init__(parent)
