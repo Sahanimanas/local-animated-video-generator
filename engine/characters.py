@@ -550,13 +550,13 @@ class Scenes:
         for i, (math_, note) in enumerate(steps):
             y = top - (i % ROWS) * step_h
             mt = formula(math_, 34, CHALK)
-            if mt.width > W * 0.58:
-                mt.scale_to_fit_width(W * 0.58)
+            if mt.width > W * 0.56:  # the maths and the note columns keep a gap between them
+                mt.scale_to_fit_width(W * 0.56)
             mt.move_to(P(-W / 2 + 0.35, y), aligned_edge=LEFT)
             nt = words(note, 20, NOTE) if note else VGroup()
             if note:
-                if nt.width > W * 0.34:
-                    nt.scale_to_fit_width(W * 0.34)
+                if nt.width > W * 0.32:
+                    nt.scale_to_fit_width(W * 0.32)
                 nt.move_to(P(W / 2 - 0.3, y), aligned_edge=RIGHT)
             lines.add(mt)
             notes.add(nt)
