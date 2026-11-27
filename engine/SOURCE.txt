@@ -1,4 +1,4 @@
 ﻿Engine files copied by scripts/sync-engine.ps1. Do not edit them here; change the source and re-sync.
 source: C:\Users\HP\Desktop\brainwave\skolar-platform\design\ai-tutor\video
-synced: 2026-11-27 16:01
+synced: 2026-11-27 16:20
 last source commit touching them: dfb323e8 2026-11-27 feat(design): Chapter 4 scope video in Hindi too, acted out by illustrated characters

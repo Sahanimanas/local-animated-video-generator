@@ -582,7 +582,7 @@ class Scenes:
                 if i in boxed:
                     self.play(Create(frames[i]), run_time=0.5)
             return go
-        return whole, [(VGroup(board, teacher), at, "fade")] + [(None, ats[i], write(i)) for i in range(len(steps))]
+        return whole, [(VGroup(board, teacher), min(ats), "fade")] + [(None, ats[i], write(i)) for i in range(len(steps))]
 
     # ---------------------------------------------------------------- the people in a word problem, with what they stand for
     def people(self, v, at):
