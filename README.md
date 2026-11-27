@@ -60,7 +60,8 @@ dark setting; View > Theme overrides it):
 
 - **Start screen** (no project open): *New project...* starts from a sample script (the host says hello, a
   title card, two narrated segments, a summary); *Open project...* opens any folder with a `script.json`;
-  Recent lists the last projects.
+  Recent lists the last projects by title, folder and date (right-click to open in Explorer, copy the path
+  or remove one from the list).
 - **Segments** (left): the segments in order with their sentence numbers and piece counts; a mark shows
   segments with problems. The small toolbar under it adds, duplicates, moves and deletes (also in Edit).
 - **Editor** (centre): the *Segment* tab (id, layout, tail, keep; the narration, one sentence per line, with
@@ -71,8 +72,9 @@ dark setting; View > Theme overrides it):
   the toolbar.
 - **Render** menu and toolbar: *Narrate*, *Render Preview* (480p, 15 fps), *Render Final* (720p or
   1080p, Render > Final Quality), *Stop*. The script is saved before every run. Progress is in the status
-  bar; the engine's own output in the **Output** panel (View > Output), which opens when a job starts. A
-  failure says what went wrong and what to do.
+  bar; the **Output** panel (View > Output) opens when a job starts and shows a line as each segment starts and
+  finishes, plus warnings and errors. *Show Full Log* (its right-click menu, or View) shows everything the
+  engine printed. A failure says what went wrong and what to do.
 - **Tools**: *Check Setup* (the engine Python, its packages, the fonts as Manim sees them, the Kokoro
   model, each with a fix) and *Options* (engine Python, theme, final quality, deleting a project's build
   files or narration).
