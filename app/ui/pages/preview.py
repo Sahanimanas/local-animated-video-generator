@@ -9,7 +9,8 @@ from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
-from PySide6.QtWidgets import (QHBoxLayout, QListWidget, QListWidgetItem, QSlider, QSplitter, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QSlider, QSplitter,
+                               QStackedLayout, QVBoxLayout, QWidget)
 
 from .. import icons
 from ..theme import T
@@ -40,6 +41,8 @@ class PreviewPage(QWidget):
         self.list = QListWidget()
         self.list.setAccessibleName("Rendered videos")
         self.list.setIconSize(icons.ICON_SIZE)
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.list.setTextElideMode(Qt.ElideMiddle)
         self.list.currentItemChanged.connect(lambda it, _=None: self.load(it.data(Qt.UserRole)) if it else None)
         left.body.addWidget(self.list, 1)
         self.empty = label("No videos yet. Render one on the Generate page.", "Hint", wrap=True)
@@ -51,12 +54,19 @@ class PreviewPage(QWidget):
         split.addWidget(left)
 
         right = Card("", margins=(14, 14, 14, 14))
+        screen = QFrame()
+        screen.setObjectName("VideoFrame")
+        screen.setMinimumSize(480, 270)
+        self.screen = QStackedLayout(screen)
+        self.poster = QLabel()
+        self.poster.setAlignment(Qt.AlignCenter)
+        self.poster.setStyleSheet("color: #C9D3E3; font-size: 11pt;")
+        self.poster.setTextFormat(Qt.RichText)
         self.video = QVideoWidget()
-        self.video.setObjectName("VideoFrame")
-        self.video.setMinimumSize(480, 270)
         self.video.setAccessibleName("Video")
-        self.video.setStyleSheet("background: #0B1220;")
-        right.body.addWidget(self.video, 1)
+        self.screen.addWidget(self.poster)
+        self.screen.addWidget(self.video)
+        right.body.addWidget(screen, 1)
         bar = QHBoxLayout()
         bar.setSpacing(10)
         self.play = icon_button("play", "Play (Space)")
@@ -128,6 +138,9 @@ class PreviewPage(QWidget):
         if self.player.source() != url:
             self.player.setSource(url)
         self.info.setText(path)
+        self.screen.setCurrentWidget(self.poster)
+        self.poster.setText(f"<div style='text-align:center'><b>{Path(path).name}</b><br>"
+                            "Press Play or Space to watch it</div>")
 
     def show_file(self, path: str):
         self.refresh(select=path)
@@ -139,6 +152,8 @@ class PreviewPage(QWidget):
         self.player.setSource(QUrl())
         self.info.setText("")
         self.time.setText("0:00 / 0:00")
+        self.screen.setCurrentWidget(self.poster)
+        self.poster.setText("No video selected")
 
     def toggle(self):
         if self.player.source().isEmpty():
@@ -177,6 +192,8 @@ class PreviewPage(QWidget):
 
     def _state(self, st):
         playing = st == QMediaPlayer.PlayingState
+        if st != QMediaPlayer.StoppedState:
+            self.screen.setCurrentWidget(self.video)
         self.play.setIcon(icons.icon("pause" if playing else "play", T["text"]))
         self.play.setToolTip("Pause (Space)" if playing else "Play (Space)")
         self.play.setAccessibleName(self.play.toolTip())

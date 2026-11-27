@@ -274,6 +274,8 @@ class GeneratePage(QWidget):
                                          [("play", "Play it"), ("folder", "Open folder")])
         else:
             self.stage.setText("Stopped" if failure.title == "Stopped" else "Failed")
+            self.detail.setText(f"After {took}. The log below has the engine's own words." if self.log.blockCount() > 1
+                                else "The engine did not start.")
             kind_b = "warning" if failure.title == "Stopped" else "error"
             acts = []
             if "engine Python" in failure.title:

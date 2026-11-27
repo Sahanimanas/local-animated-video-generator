@@ -41,7 +41,7 @@ class VoicePage(QWidget):
             head.setFont(bold)
             model.appendRow(head)
             for v in names:
-                it = QStandardItem(f"    {v}   ({describe(v)})")
+                it = QStandardItem(f"{v}   ({describe(v)})")
                 it.setData(v, Qt.UserRole)
                 model.appendRow(it)
         self.voice.setModel(model)
@@ -120,7 +120,7 @@ class VoicePage(QWidget):
             w.blockSignals(True)
         i = self.voice.findData(v, Qt.UserRole)
         if i < 0:  # a voice the list does not know: keep it selectable
-            self.voice.addItem(f"    {v}   (custom)", v)
+            self.voice.addItem(f"{v}   (custom)", v)
             i = self.voice.count() - 1
         self.voice.setCurrentIndex(i)
         sp = float(s.get("speed", DEFAULT_SPEED))

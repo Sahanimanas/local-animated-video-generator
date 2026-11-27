@@ -240,8 +240,8 @@ class MainWindow(QMainWindow):
 
     def _job_done(self, kind, ok, failure, result):
         self.job_label.setText("")
-        if kind == "render" and ok:
-            self.pages["preview"].refresh(select=str(result))
+        if kind == "render":
+            self.pages["preview"].refresh(select=str(result) if ok else None)
         msg = {"narrate": "Narration", "render": "Render", "preview": "Voice preview", "doctor": "Checks"}.get(kind, kind)
         self.statusBar().showMessage(f"{msg} {'finished' if ok else 'stopped: ' + failure.title}", 8000)
 

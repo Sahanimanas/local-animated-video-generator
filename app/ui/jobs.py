@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -56,6 +57,22 @@ def kill_tree(pid: int) -> None:
             pass
 
 
+RICH_PATH = re.compile(r"(^|\s{2,})[\w.]+\.py:\d+$")  # the source-file column at the end of Manim's log lines
+
+
+def display(text: str) -> str | None:
+    """How a line of engine output reads in the app's log (None hides it). The job keeps the raw text."""
+    text = RICH_PATH.sub("", text)
+    if not text.strip():
+        return None
+    if text.startswith("LAVG-SEGMENT "):
+        n, total, sid = text.split()[1:4]
+        return f"--- segment {n} of {total}: {sid}"
+    if text.startswith(("LAVG-DOCTOR ", "LAVG-TOTAL ", "LAVG-RENDERED", "LAVG-NARRATED", "LAVG-PREVIEW")):
+        return None
+    return text
+
+
 class EngineJob(QObject):
     """One run of the engine Python. Emits each output line, progress, and finished(ok, failure)."""
     line = Signal(str)
@@ -84,7 +101,7 @@ class EngineJob(QObject):
             QTimer.singleShot(0, lambda: self._finish(False, bad))
             return
         env = QProcessEnvironment.systemEnvironment()
-        base = {"PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1", "COLUMNS": "160",
+        base = {"PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1", "COLUMNS": "1000",
                 "PYTHONPATH": os.pathsep.join([str(ENGINE), str(ROOT)]), "TERM": "dumb", "NO_COLOR": "1"}
         for k, v in {**base, **self.env}.items():
             env.insert(k, v)
@@ -125,15 +142,20 @@ class EngineJob(QObject):
             self._emit_line(raw.decode("utf-8", "replace"))
 
     def _emit_line(self, text: str) -> None:
+        # Manim's log is laid out in columns as wide as COLUMNS (so it never wraps): squeeze the gaps
         text = text.rstrip()
+        lead = len(text) - len(text.lstrip(" "))
+        text = text[:lead] + re.sub(r" {3,}", "  ", text[lead:])
         if not text.strip():
             return
         self.log.append(text)
         if len(self.log) > 20000:
             del self.log[:5000]
-        self.line.emit(text)
         if self.progress.feed(text):
             self.progressed.emit(self.progress)
+        shown = display(text)
+        if shown is not None:
+            self.line.emit(shown)
 
     def _error(self, err) -> None:
         if err == QProcess.FailedToStart:
@@ -226,7 +248,8 @@ class Generator(QObject):
             return dst
         args = ["-m", "manim", "render", flag, "--media_dir", project.build_dir, "--progress_bar", "none",
                 RUNNER / "app_scene.py", "AppExplainer"]
-        return self._run("render", f"Rendering {QUALITIES[quality][2].split(', ')[1]}", args, project.folder,
+        # cwd runner/: Manim reads runner/manim.cfg from there (a shorter log); every path given is absolute
+        return self._run("render", f"Rendering {QUALITIES[quality][2].split(', ')[1]}", args, RUNNER,
                          env={"LAVG_PROJECT": str(project.folder)}, weights=render_weights(project), after=collect)
 
     def preview_voice(self, voice: str, speed: float, text: str, out: Path) -> bool:
