@@ -9,3 +9,5 @@ media/
 build/
 tests/_work/
 *.log
+
+.engine-python
