@@ -18,8 +18,8 @@ import soundfile as sf
 from kokoro import KPipeline
 
 RATE = 24000
-PAUSE_S = 0.35  # silence after each sentence
-SPEED = 0.95    # a touch slower than normal: a teacher, not a newsreader
+PAUSE_S = 0.28  # silence after each sentence
+SPEED = 1.0     # the default; a script's "speed" overrides it (the Chapter 4 videos use 1.2)
 
 
 def main(script_path: str) -> None:
@@ -29,6 +29,7 @@ def main(script_path: str) -> None:
     out_dir = Path(__file__).parent / "audio" / name
     out_dir.mkdir(parents=True, exist_ok=True)
     voice = script.get("voice", "af_heart")
+    speed = float(script.get("speed", SPEED))
     pipe = KPipeline(lang_code=voice[0], repo_id="hexgrad/Kokoro-82M")  # first run downloads the model (~330 MB)
 
     cues_file = out_dir / "cues.json"
@@ -42,7 +43,7 @@ def main(script_path: str) -> None:
         parts, starts, at = [], [], 0
         for sentence in seg["say"]:
             starts.append(at)
-            audio = np.concatenate([r.audio.numpy() for r in pipe(sentence, voice=voice, speed=SPEED)])
+            audio = np.concatenate([r.audio.numpy() for r in pipe(sentence, voice=voice, speed=speed)])
             parts += [audio, np.zeros(int(RATE * PAUSE_S), dtype=np.float32)]
             at += len(audio) + int(RATE * PAUSE_S)
         clip = np.concatenate(parts)
