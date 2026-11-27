@@ -6,17 +6,18 @@ import time
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, QTimer, QUrl
-from PySide6.QtGui import QAction, QActionGroup, QDesktopServices, QKeySequence
+from PySide6.QtGui import QAction, QActionGroup, QDesktopServices, QKeySequence, QTextCursor
 from PySide6.QtWidgets import (QApplication, QDialog, QDockWidget, QFileDialog, QLabel, QMainWindow, QMessageBox,
                                QPlainTextEdit, QProgressBar, QSplitter, QStackedWidget, QToolBar, QWidget)
 
 from ..core import narration
 from ..core import scriptmodel as sm
+from ..core.progress import Readable
 from ..core.project import QUALITIES, Project
 from . import icons
 from .dialogs import ABOUT, CheckSetupDialog, NewProjectDialog, OptionsDialog, default_location
 from .editor import EditorTabs
-from .jobs import Generator, check_python
+from .jobs import Generator, check_python, display
 from .segments import SegmentsPane
 from .sidepanel import SidePane, VoiceCombo
 from .start import StartScreen
@@ -27,10 +28,17 @@ APP = "Animated Video Generator"
 
 
 class OutputDock(QDockWidget):
-    """View > Output: what the engine prints, in the theme's own colours."""
+    """View > Output: by default a line as each segment starts and finishes, plus warnings and errors;
+    "Show Full Log" (its context menu, or View) switches to everything the engine printed."""
 
     def __init__(self, parent=None):
         super().__init__("Output", parent)
+        self.full: list[str] = []
+        self.short: list[str] = []
+        self.readable = Readable("render")
+        self.full_action = QAction("Show &Full Log", self, checkable=True)
+        self.full_action.setStatusTip("Show every line the engine printed, not just segments, warnings and errors")
+        self.full_action.toggled.connect(self._refill)
         self.setObjectName("OutputDock")
         self.setAllowedAreas(Qt.BottomDockWidgetArea | Qt.RightDockWidgetArea)
         self.log = QPlainTextEdit()
@@ -40,10 +48,50 @@ class OutputDock(QDockWidget):
         self.log.setAccessibleName("Output")
         self.log.setLineWrapMode(QPlainTextEdit.NoWrap)
         self.log.setPlaceholderText("Narration and rendering print here")
+        self.log.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.log.customContextMenuRequested.connect(self._menu)
         self.setWidget(self.log)
 
-    def append(self, text: str):
+    def begin(self, kind: str, title: str):
+        self.readable = Readable(kind)
+        self.full, self.short = [], []
+        self.log.clear()
+        self.note(title)
+
+    def note(self, text: str):
+        """The app's own words: in both views."""
+        self.full.append(text)
+        self.short.append(text)
         self.log.appendPlainText(text)
+
+    def feed(self, raw: str, shorten=lambda t: t):
+        f = display(raw)
+        if f is not None:
+            self.full.append(shorten(f))
+            if self.full_action.isChecked():
+                self.log.appendPlainText(self.full[-1])
+        for line in self.readable.feed(raw):
+            self.short.append(shorten(line))
+            if not self.full_action.isChecked():
+                self.log.appendPlainText(self.short[-1])
+        for lst in (self.full, self.short):
+            if len(lst) > 20000:
+                del lst[:5000]
+
+    def append(self, text: str):
+        self.note(text)
+
+    def _refill(self, *_):
+        self.log.setPlainText("\n".join(self.full if self.full_action.isChecked() else self.short))
+        self.log.moveCursor(QTextCursor.MoveOperation.End)
+
+    def _menu(self, pos):
+        m = self.log.createStandardContextMenu()
+        m.addSeparator()
+        m.addAction(self.full_action)
+        clear = m.addAction("C&lear")
+        clear.triggered.connect(lambda: (self.full.clear(), self.short.clear(), self.log.clear()))
+        m.exec(self.log.mapToGlobal(pos))
 
 
 class MainWindow(QMainWindow):
@@ -100,6 +148,7 @@ class MainWindow(QMainWindow):
         out_act.setShortcut(QKeySequence("Ctrl+Shift+U"))
         icons.bind(out_act, "terminal")
         self.view_menu.insertAction(self.view_menu.actions()[0], out_act)
+        self.view_menu.insertAction(self.view_menu.actions()[1], self.output.full_action)
         self.output.hide()
 
         # ---------------------------------------------------------------- status bar
@@ -511,7 +560,7 @@ class MainWindow(QMainWindow):
 
     def _output_line(self, text: str):
         p = self.state.project
-        self.output.append(text.replace(str(p.folder), ".") if p else text)  # project paths, shortened
+        self.output.feed(text, (lambda t: t.replace(str(p.folder), ".")) if p else (lambda t: t))  # project paths, shortened
 
     def _took(self) -> str:
         s = int(time.monotonic() - self.t0)
@@ -521,9 +570,8 @@ class MainWindow(QMainWindow):
         if kind == "render":
             self.side.player.release("Rendering...")  # Windows locks an open file; the render replaces it
         if kind in ("narrate", "render"):
-            self.output.log.clear()
             self.output.show()
-            self.output.append(f"{label} {self.state.project.name if self.state.project else ''}".strip())
+            self.output.begin(kind, f"{label} {self.state.project.name if self.state.project else ''}".strip())
         self.t0 = time.monotonic()
         self.progress.setRange(0, 0 if kind in ("preview", "doctor") else 1000)
         self.progress.setValue(0)

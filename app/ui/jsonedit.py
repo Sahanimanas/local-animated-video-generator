@@ -6,7 +6,7 @@ import json
 import re
 
 from PySide6.QtCore import QRect, QSize, Qt
-from PySide6.QtGui import QColor, QFont, QPainter, QPalette, QSyntaxHighlighter, QTextCharFormat
+from PySide6.QtGui import QColor, QFont, QPainter, QPalette, QSyntaxHighlighter, QTextCharFormat, QTextOption
 from PySide6.QtWidgets import QPlainTextEdit, QWidget
 
 from .theme import mono_font, theme
@@ -51,7 +51,9 @@ class JsonEdit(QPlainTextEdit):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setFont(mono_font(9.5))
-        self.setLineWrapMode(QPlainTextEdit.NoWrap)
+        # long pieces wrap at the editor's width instead of running off behind a scrollbar
+        self.setLineWrapMode(QPlainTextEdit.WidgetWidth)
+        self.setWordWrapMode(QTextOption.WrapAtWordBoundaryOrAnywhere)
         self.setTabChangesFocus(False)
         self.hl = JsonHighlighter(self.document())
         self._bad = False

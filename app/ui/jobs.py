@@ -61,7 +61,7 @@ RICH_PATH = re.compile(r"(^|\s{2,})[\w.]+\.py:\d+$")  # the source-file column a
 
 
 def display(text: str) -> str | None:
-    """How a line of engine output reads in the app's log (None hides it). The job keeps the raw text."""
+    """How a line reads in the Output panel's full log (None hides it)."""
     text = RICH_PATH.sub("", text)
     if not text.strip():
         return None
@@ -153,9 +153,7 @@ class EngineJob(QObject):
             del self.log[:5000]
         if self.progress.feed(text):
             self.progressed.emit(self.progress)
-        shown = display(text)
-        if shown is not None:
-            self.line.emit(shown)
+        self.line.emit(RICH_PATH.sub("", text))  # the Output panel decides what to show (display(), Readable)
 
     def _error(self, err) -> None:
         if err == QProcess.FailedToStart:

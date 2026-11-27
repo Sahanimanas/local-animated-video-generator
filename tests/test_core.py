@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT))
 
 from app.core import narration, pieces  # noqa: E402
 from app.core import scriptmodel as sm  # noqa: E402
-from app.core.progress import Progress, explain  # noqa: E402
+from app.core.progress import Progress, Readable, explain  # noqa: E402
 from app.core.project import Project  # noqa: E402
 
 ENGINE = (ROOT / "engine" / "explainer.py").read_text(encoding="utf-8") + (ROOT / "engine" / "characters.py").read_text(encoding="utf-8")
@@ -125,6 +125,39 @@ class Progressing(unittest.TestCase):
         self.assertAlmostEqual(c, 0.48, places=2)
         p.feed("LAVG-RENDERED")
         self.assertGreaterEqual(p.fraction, 0.97)
+
+
+class ReadableLog(unittest.TestCase):
+    def test_render_shows_segments_and_problems_only(self):
+        t = [0.0]
+        r = Readable("render", clock=lambda: t[0])
+        shown = []
+        for ln in ["> python -m manim render ...", "LAVG-SEGMENT 1 2 s01_intro",
+                   "INFO  Animation 0 : Partial movie file written in 'x.mp4'",
+                   "INFO  Animation 1 : Partial movie file written in 'x.mp4'",
+                   "C:/torch/x.py:12: FutureWarning: deprecated", "  WeightNorm.apply(module)",
+                   "WARNING  font fallback", "LAVG-SEGMENT 2 2 s02_rule", "LAVG-RENDERED", "INFO  Rendered AppExplainer"]:
+            if ln.startswith("LAVG-SEGMENT 2"):
+                t[0] = 75.0
+            shown += r.feed(ln)
+        self.assertEqual(shown, ["Segment 1 of 2: s01_intro", "WARNING  font fallback", "  done: 2 animations, 1:15",
+                                 "Segment 2 of 2: s02_rule", "  done: 0 animations, 0:00", "Writing the video file"])
+
+    def test_traceback_is_shown_whole(self):
+        r = Readable("render")
+        out = []
+        for ln in ["INFO  Animation 0 : Partial movie file written", "Traceback (most recent call last):",
+                   '  File "x.py", line 3', "KeyError: 'text'"]:
+            out += r.feed(ln)
+        self.assertEqual(out, ["Traceback (most recent call last):", '  File "x.py", line 3', "KeyError: 'text'"])
+
+    def test_narration(self):
+        r = Readable("narrate")
+        out = []
+        for ln in ["LAVG-TOTAL 4 3", "Loading Kokoro...", "  s01_intro: kept (8.2s)", "  s02_rule: 11.6s", "LAVG-NARRATED"]:
+            out += r.feed(ln)
+        self.assertEqual(out, ["Narrating 3 of 4 segments", "Loading Kokoro...", "s01_intro: kept, 8.2 s of speech",
+                               "s02_rule: 11.6 s of speech"])
 
 
 class Failures(unittest.TestCase):

@@ -150,3 +150,71 @@ def explain(kind: str, log: str, exit_code: int | None) -> Failure:
         last = lines[-1] if lines else ""
     code = f" (exit code {exit_code})" if exit_code not in (None, 0) else ""
     return Failure(f"{what} failed{code}", (last[:300] + "\n\n" if last else "") + "The log below has the full output.")
+
+
+class Readable:
+    """The Output panel's default view: a line as each segment starts and finishes, plus warnings and errors.
+    feed(raw line) returns the lines to show (often none). The full log keeps every line."""
+
+    WARN = re.compile(r"^\s*(WARNING|ERROR|CRITICAL)\b")
+    NOISE = re.compile(r"(FutureWarning|UserWarning|DeprecationWarning|RuntimeWarning):")
+    ERROR = re.compile(r"^\s*([A-Za-z_.]+(Error|Exception)|SystemExit)\b|^Traceback ")
+
+    def __init__(self, kind: str, clock=None):
+        import time as _t
+        self.kind = kind
+        self.clock = clock or _t.monotonic
+        self.seg: tuple | None = None   # (n, total, id, started, animations at start)
+        self.animations = 0
+        self.in_traceback = False
+        self.skip_next_indented = False
+
+    def _seg_done(self) -> list[str]:
+        if not self.seg:
+            return []
+        n, total, sid, t0, a0 = self.seg
+        s = int(self.clock() - t0)
+        self.seg = None
+        return [f"  done: {self.animations - a0} animations, {s // 60}:{s % 60:02d}"]
+
+    def feed(self, line: str) -> list[str]:
+        line = line.rstrip()
+        if not line.strip():
+            return []
+        if self.in_traceback or line.startswith("Traceback "):
+            self.in_traceback = True
+            return [line]
+        if self.NOISE.search(line):          # library deprecation notices, and the source line under them
+            self.skip_next_indented = True
+            return []
+        if self.skip_next_indented and line.startswith((" ", "\t")):
+            self.skip_next_indented = False
+            return []
+        self.skip_next_indented = False
+        if line.startswith("> "):            # the command line
+            return []
+        m = SEGMENT.match(line)
+        if m:
+            out = self._seg_done()
+            self.seg = (int(m.group(1)), int(m.group(2)), m.group(3), self.clock(), self.animations)
+            return out + [f"Segment {m.group(1)} of {m.group(2)}: {m.group(3)}"]
+        m = ANIM.search(line) or ANIM_CACHED.search(line)
+        if m:
+            self.animations = int(m.group(1)) + 1
+            return []
+        if line.startswith("LAVG-RENDERED"):
+            return self._seg_done() + ["Writing the video file"]
+        m = TOTAL.match(line)
+        if m:
+            total, todo = int(m.group(1)), int(m.group(2))
+            return [f"Narrating {todo} of {total} segments" if todo else f"All {total} segments already narrated"]
+        m = SEG_DONE.match(line)
+        if m:
+            return [f"{m.group(1)}: {'kept, ' if m.group(2) else ''}{float(m.group(3)):.1f} s of speech"]
+        if line.startswith(("Loading Kokoro", "Re-narrating", "Voice ", "Done:")):
+            return [line]
+        if line.startswith("LAVG-"):
+            return []
+        if self.WARN.match(line) or self.ERROR.search(line):
+            return [line.strip()]
+        return []
