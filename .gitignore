@@ -1,0 +1,11 @@
+# virtual environments made by setup.ps1
+.venv-app/
+.venv-engine/
+__pycache__/
+*.pyc
+
+# render intermediates and test runs
+media/
+build/
+tests/_work/
+*.log
