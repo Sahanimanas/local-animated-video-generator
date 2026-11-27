@@ -7,12 +7,12 @@ app narrates it with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) and dra
 
 It is a front end for an existing video engine (`engine/`), which it runs unchanged.
 
-![Script editor](docs/screenshots/03-script-segments.png)
+![Main window](docs/screenshots/02-main-light.png)
 
 | | |
 |---|---|
-| ![Generate, rendering](docs/screenshots/09-generate-rendering.png) | ![Voice](docs/screenshots/07-voice.png) |
-| ![Visual pieces](docs/screenshots/03b-script-pieces.png) | ![Doctor](docs/screenshots/11-doctor.png) |
+| ![Start screen](docs/screenshots/01-start.png) | ![Dark](docs/screenshots/03-main-dark.png) |
+| ![Rendering, with the Output panel](docs/screenshots/04-output-running.png) | ![Check Setup](docs/screenshots/07-check-setup.png) |
 
 More in [`docs/screenshots/`](docs/screenshots).
 
@@ -38,8 +38,8 @@ building `.venv-engine`:
 powershell -ExecutionPolicy Bypass -File setup.ps1 -EnginePython "C:\path\to\.venv\Scripts\python.exe"
 ```
 
-It is recorded in `.engine-python`; Settings in the app can change it later. Other options:
-`-EngineOnlyExisting` (no engine venv; choose one in Settings), `-DownloadModel` (fetch the Kokoro model,
+It is recorded in `.engine-python`; Tools > Options in the app can change it later. Other options:
+`-EngineOnlyExisting` (no engine venv; choose one in Tools > Options), `-DownloadModel` (fetch the Kokoro model,
 ~330 MB, now rather than on the first narration), `-Python <python.exe>` (the Python to build the venvs with).
 
 The first narration with a voice downloads it from Hugging Face (the model once, ~330 MB, then ~0.5 MB a
@@ -55,23 +55,32 @@ powershell -ExecutionPolicy Bypass -File start.ps1 -Console   # with a console, 
 .venv-app\Scripts\python -m app C:\path\to\a\project          # open a project straight away
 ```
 
-Then, in the app:
+The window is a plain Windows 11 tool (Qt's native `windows11` style, following the Windows light or
+dark setting; View > Theme overrides it):
 
-1. **Projects**: *New project* starts from a sample script (the host says hello, a title card, two
-   narrated segments, a summary). *Open folder* opens any folder with a `script.json`.
-2. **Script**: edit the video's settings and its segments (below).
-3. **Voice**: pick a Kokoro voice and speed; *Preview voice* says one sentence.
-4. **Generate**: *Narrate*, then *Render preview* (480p, 15 fps, fast), then *Render final* (720p or
-   1080p). Progress, the engine's log and Cancel are on the same page; a failure says what went wrong and
-   what to do. The script is saved before every run.
-5. **Preview**: plays the project's videos; *Open output folder* shows the files.
-6. **Doctor**: checks the engine Python, its packages, the fonts (as Manim sees them) and the Kokoro model,
-   with a fix for anything missing.
+- **Start screen** (no project open): *New project...* starts from a sample script (the host says hello, a
+  title card, two narrated segments, a summary); *Open project...* opens any folder with a `script.json`;
+  Recent lists the last projects.
+- **Segments** (left): the segments in order with their sentence numbers and piece counts; a mark shows
+  segments with problems. The small toolbar under it adds, duplicates, moves and deletes (also in Edit).
+- **Editor** (centre): the *Segment* tab (id, layout, tail, keep; the narration, one sentence per line, with
+  each sentence's number in the gutter; the caption; the pieces as JSON with *Insert Piece* and *Format*),
+  *Raw JSON* (the whole script) and *Problems*.
+- **Right pane**: the last render in a player, the video's settings (title, header, corner text, logo,
+  language, caption font) and the voice (speed, a sample sentence to play). The voice itself is picked in
+  the toolbar.
+- **Render** menu and toolbar: *Narrate*, *Render Preview* (480p, 15 fps), *Render Final* (720p or
+  1080p, Render > Final Quality), *Stop*. The script is saved before every run. Progress is in the status
+  bar; the engine's own output in the **Output** panel (View > Output), which opens when a job starts. A
+  failure says what went wrong and what to do.
+- **Tools**: *Check Setup* (the engine Python, its packages, the fonts as Manim sees them, the Kokoro
+  model, each with a fix) and *Options* (engine Python, theme, final quality, deleting a project's build
+  files or narration).
 
-Keyboard: `Ctrl+1` to `Ctrl+7` switch pages, `Ctrl+S` saves, `Ctrl+N` / `Ctrl+O` new and open,
-`Ctrl+Shift+N` narrates, `Ctrl+R` renders the preview, `Esc` cancels a run, `Ctrl+I` opens Insert piece,
-`Alt+Up` / `Alt+Down` move a segment, `Ctrl+D` duplicates it. In the JSON editors Tab indents; `Esc` then
-Tab leaves the editor.
+Keyboard: `Ctrl+N` / `Ctrl+O` / `Ctrl+S` new, open, save; `Ctrl+Shift+N` narrate; `F5` render preview;
+`Ctrl+F5` render final; `Shift+F5` stop; `Ctrl+Shift+A` add a segment, `Ctrl+D` duplicate, `Ctrl+Del`
+delete, `Alt+Up` / `Alt+Down` move; `Ctrl+I` insert a piece; `Ctrl+Shift+U` the Output panel; `F1` this
+file. In the JSON editors Tab indents and `Esc` moves on.
 
 Rough timings on a laptop CPU: narration about 25 s for the 45 s sample; a 480p preview about 35 s;
 scenes with characters render every frame, so 720p takes about 5 minutes per minute of video.
@@ -83,10 +92,10 @@ A project is a folder:
 ```
 my-video/
   script.json        the script
-  logo.png           optional: top-right corner of the video (Script > Logo)
+  logo.png           optional: top-right corner of the video (right pane, Logo)
   audio/script/      narration: a WAV per segment, durations.json, cues.json, app-manifest.json
   output/            finished videos: my-video_480p.mp4, my-video_720p.mp4, ...
-  build/             Manim's working files; safe to delete (Settings > Delete build files)
+  build/             Manim's working files; safe to delete (Tools > Options > Delete Build Files)
 ```
 
 ## How a script works
@@ -152,7 +161,7 @@ words (for another language). The exact keys of each piece are in its template (
 
 ### Voices
 
-Kokoro voices, grouped by language in the Voice page; the first letter of the id is the language:
+Kokoro voices, grouped by language in the toolbar's Voice box; the first letter of the id is the language:
 `a` American English (`af_heart`, `am_michael`, ...), `b` British English (`bf_emma`, ...), `h` Hindi
 (`hf_alpha`, `hf_beta`, `hm_omega`, `hm_psi`), and Spanish, French, Italian and Portuguese voices.
 Changing the voice, the speed or a sentence re-narrates exactly the segments it affects (the app keeps a
@@ -163,7 +172,9 @@ manifest of what each WAV was made from).
 ```
 app/core/     standard library only: script model and validation, piece catalogue, voices,
               narration bookkeeping, progress parsing and failure messages
-app/ui/       PySide6: the window, pages, the job runner (QProcess), theme and icons
+app/ui/       PySide6: main_window (menus, toolbar, panes, Output, status bar), start, segments,
+              editor, sidepanel, dialogs (New Project, Check Setup, Options), jobs (QProcess),
+              theme (native windows11 style, light/dark, brand accent) and icons
 runner/       runs inside the engine Python:
   app_scene.py      AppExplainer(Explainer): reads <project>/script.json and audio, draws the
                     project's logo and brand words; prints progress markers
@@ -205,14 +216,17 @@ changes `setup()`, mirror the change there.
 .venv-app\Scripts\python tests\screenshots.py [project] [--live-render]   # docs/screenshots/*.png
 ```
 
-`e2e.py` and `screenshots.py` run headless (`QT_QPA_PLATFORM=offscreen`); set `QT_QPA_FONTDIR` to
-`C:\Windows\Fonts` so the offscreen screenshots have fonts. Their work lands in `tests/_work/` (ignored).
+`e2e.py` and `screenshots.py` draw the real window off screen (`WA_DontShowOnScreen`), so nothing pops up
+and the native style is what gets tested. `screenshots.py` takes a project folder (one with a render, for
+the player); `--live-render` starts a 480p render and stops it part-way for the Output panel shot. Their
+work lands in `tests/_work/` (ignored).
 
 ## Troubleshooting
 
-- **"The engine Python was not found"**: run `setup.ps1`, or set the path in Settings.
-- **A package is missing**: the Doctor names it and the pip command.
+- **"The engine Python was not found"** (the status bar says *Engine: not found*): run `setup.ps1`, or set
+  the path in Tools > Options.
+- **A package is missing**: Tools > Check Setup names it and the pip command.
 - **Text in the video uses the wrong font**: install Segoe UI, Nirmala UI and Cambria Math (they ship
-  with Windows); the Doctor checks them as Manim sees them.
-- **"A file is in use"**: close the video in other players; the app stops its own player before a render.
+  with Windows); Tools > Check Setup checks them as Manim sees them.
+- **"A file is in use"**: close the video in other players; the app lets go of it before a render.
 - **Narration download fails**: the first use of a voice needs the internet once.
