@@ -50,10 +50,13 @@ class Builder:
         self.procs: set[subprocess.Popen] = set()
         self.lock = threading.Lock()
         self.stopping = False
+        self.warnings: list[str] = []
         self._log = log or (lambda s: print(s, flush=True))
 
     def log(self, text: str) -> None:
         with self.lock:
+            if text.startswith("LAVG-WARN "):
+                self.warnings.append(text[len("LAVG-WARN "):])
             self._log(text)
 
     # ------------------------------------------------------------------ processes
@@ -284,9 +287,53 @@ class Builder:
             self.log(f"LAVG-WARN the video has {have} frames; the timeline has {tl['frames']}")
         os.replace(tmp, out)
         shutil.copyfile(subs, out.with_suffix(".srt"))
+        self.write_manifest(script, tl, jobs, out, have, secs, t_start)
         self.log(f"LAVG-INFO {secs:.1f} s of video in {time.time() - t_start:.0f} s")
         self.log(f"LAVG-BUILT {out}")
         return out
+
+    def write_manifest(self, script: dict, tl: dict, jobs: list, out: Path, frames: int, secs: float, t_start: float) -> Path:
+        """<video>.manifest.json beside the video: the inputs, tools and settings, every clip, the output and
+        the warnings, so a build can be checked and reproduced."""
+        import hashlib
+        import importlib.metadata as md
+        import platform
+
+        def exe(fn, flag):
+            path = fn()
+            return {"path": path, "version": tools.version(path, flag).split(" Copyright")[0]} if path else None
+
+        def pkg(name):
+            try:
+                return md.version(name)
+            except md.PackageNotFoundError:
+                return None
+
+        segs = {s["id"]: s for s in script["segments"]}
+        clips = []
+        for j in jobs:
+            c = {"id": j.id, "source": j.source, "segments": j.segments, "frames": j.frames, "key": j.key}
+            scene = segs.get(j.id, {}).get("scene") or {}
+            if j.source == "blender":
+                c.update(template=scene.get("template"), engine=scene.get("engine", "eevee"))
+            clips.append(c)
+        script_file = self.project.folder / "script.json"
+        manifest = {
+            "built": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "build_seconds": round(time.time() - t_start),
+            "script": {"file": str(script_file), "sha256": hashlib.sha256(script_file.read_bytes()).hexdigest(),
+                       "voice": script.get("voice"), "speed": script.get("speed")},
+            "settings": {"quality": self.quality, "resolution": [self.w, self.h], "fps": self.fps},
+            "tools": {"python": platform.python_version(), "manim": pkg("manim"), "kokoro": pkg("kokoro"),
+                      "blender": exe(tools.blender, "--version"), "ffmpeg": exe(tools.ffmpeg, "-version")},
+            "clips": clips,
+            "output": {"file": str(out), "frames": frames, "timeline_frames": tl["frames"], "seconds": round(secs, 3),
+                       "subtitles": str(out.with_suffix(".srt"))},
+            "warnings": list(self.warnings),
+        }
+        path = out.with_suffix(".manifest.json")
+        path.write_text(json.dumps(manifest, indent=1, ensure_ascii=False), encoding="utf-8")
+        return path
 
 
 def _quiet_manim(line: str):
