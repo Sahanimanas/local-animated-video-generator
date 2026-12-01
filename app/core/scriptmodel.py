@@ -16,6 +16,7 @@ import re
 from dataclasses import dataclass
 
 from . import pieces as P
+from . import sources as S
 from .voices import ALL_VOICES, DEFAULT_SPEED, DEFAULT_VOICE, has_devanagari
 
 ID_RE = re.compile(r"^[A-Za-z0-9_\-]+$")
@@ -246,6 +247,7 @@ def validate(script) -> list[Problem]:
     if isinstance(speed, bool) or not isinstance(speed, (int, float)) or not 0.5 <= speed <= 2.0:
         out.append(Problem("error", '"speed" must be a number from 0.5 to 2.0'))
     font = script.get("font", "Segoe UI")
+    out += [Problem(level, msg) for level, msg in S.validate_script(script)]
     seen: dict[str, int] = {}
     any_devanagari = False
     for si, seg in enumerate(segs):
@@ -288,6 +290,7 @@ def validate(script) -> list[Problem]:
                 any_devanagari = True
         if layout == "split" and len(vis) == 1:
             out.append(Problem("warning", '"split" needs two or more pieces (the first goes on the left)', si))
+        out += [Problem(level, msg, si) for level, msg in S.validate_source(seg, n)]
     if any_devanagari and font != "Nirmala UI":
         out.append(Problem("warning", f'the script has Devanagari text but the caption font is {font}; use Nirmala UI'))
     return out
