@@ -1,0 +1,23 @@
+{
+ "name": "artifact_turntable",
+ "title": "Artifact on a plinth",
+ "description": "One object on show, museum style: a model you give it (.glb, .gltf, .obj, .fbx) or, without one, a painted amphora. It turns slowly on a lit plinth.",
+ "params": {
+  "model": {"type": "file", "default": "", "description": "a model file in the project folder; empty draws an amphora"},
+  "height": {"type": "number", "default": 0.6, "description": "the object's height in metres"},
+  "body_color": {"type": "color", "default": "#B4582E", "description": "the amphora's clay"},
+  "band_color": {"type": "color", "default": "#17110D", "description": "the amphora's painted bands"},
+  "plinth_color": {"type": "color", "default": "#1E2430", "description": "the plinth"},
+  "background": {"type": "color", "default": "", "description": "the room; empty takes the light preset's own"},
+  "light": {"type": "choice", "default": "museum", "choices": ["museum", "studio", "daylight", "dusk", "night"]},
+  "spin": {"type": "number", "default": 40, "description": "degrees the object turns over the whole shot (0 = still)"}
+ },
+ "targets": {
+  "artifact": "the object",
+  "plinth": "the stand",
+  "scene": "both"
+ },
+ "shots": [
+  {"camera": "push_in", "target": "artifact", "elevation": 12, "azimuth": 20}
+ ]
+}
