@@ -140,6 +140,7 @@ class Cache:
 
     def __init__(self, folder: Path):
         self.folder = Path(folder)
+        self.folder.mkdir(parents=True, exist_ok=True)  # jobs write their .part.mp4 here before any record()
         self.file = self.folder / "manifest.json"
         self.data = json.loads(self.file.read_text(encoding="utf-8")) if self.file.exists() else {}
 
