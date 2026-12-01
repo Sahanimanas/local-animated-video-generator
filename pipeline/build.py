@@ -109,6 +109,7 @@ class Builder:
         self.spawn([sys.executable, ROOT / "runner" / "narrate.py", self.project.folder], cwd=ROOT, prefix="  ")
 
     def make_timeline(self, script: dict, allow_estimate: bool = False) -> dict:
+        self.fps = P.fps_for(script, self.quality)
         tl = T.build(script, self.project.audio_dir, self.fps, allow_estimate=allow_estimate)
         T.write(tl, self.work / "timeline.json")
         return tl

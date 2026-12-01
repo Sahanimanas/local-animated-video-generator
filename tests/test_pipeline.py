@@ -116,6 +116,14 @@ class Jobs(unittest.TestCase):
             gone = cache.prune(jobs)
             self.assertEqual([g.name for g in gone], ["old.mp4"])
 
+    def test_fps_follows_the_script_for_final_builds(self):
+        s = doc_script()
+        self.assertEqual(P.fps_for(s, "720p"), 30)       # no "fps": the quality's own
+        s["fps"] = 24
+        self.assertEqual(P.fps_for(s, "720p"), 24)
+        self.assertEqual(P.fps_for(s, "1080p"), 24)
+        self.assertEqual(P.fps_for(s, "preview"), 15)    # previews stay quick
+
     def test_documentary_detection(self):
         self.assertTrue(P.is_documentary(self.s))
         self.assertFalse(P.is_documentary(sm.template()))

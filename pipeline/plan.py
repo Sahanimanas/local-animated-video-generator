@@ -27,6 +27,14 @@ QUALITIES = {
     "1080p": (1920, 1080, 30, "Final, 1080p 30 fps"),
 }
 
+
+def fps_for(script: dict, quality: str) -> int:
+    """The build's frame rate: the script's "fps" for final builds (24 renders 20% fewer frames than 30),
+    the quality's own for previews (always 15, to stay quick)."""
+    if quality == "preview" or not script.get("fps"):
+        return QUALITIES[quality][2]
+    return int(script["fps"])
+
 # the code that draws each kind of job: a change to any of it re-renders that kind
 CODE = {
     "manim": ["engine/explainer.py", "engine/characters.py", "engine/look.py", "runner/app_scene.py",
