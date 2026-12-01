@@ -1,57 +1,45 @@
-# Session checkpoint, 2026-12-01
+# Session checkpoint, 2026-12-01 (second session)
 
 ## Task
 
-Phase 1 of `docs/ROADMAP.md`: Blender automation, the narration timeline and a minimal FFmpeg
-compose, so a script mixing Manim and Blender segments builds into one MP4.
+Phase 1 of `docs/ROADMAP.md` is done: a script mixing Manim and Blender segments builds into one MP4.
+Next is Phase 2 (reusable 3D templates), once the open README item below is settled.
 
 ## How we got here (decisions that are not in the code)
 
-- The user asked whether the Chapter 4 video pipeline (skolar-platform `design/ai-tutor/video`: Kokoro +
-  Manim, scripts written by Claude) could serve any project, then asked to extend this app into a
-  historical and scientific documentary engine. Their priority order: Blender automation, reusable 3D
-  historical templates, Manim and flowcharts, optional ComfyUI, the existing Kokoro narration, then
-  automated sync and FFmpeg rendering. The plan was approved as written in docs/ROADMAP.md.
-- Code for the documentary engine lives in this repo; `engine/` stays an unchanged copy.
+- The user asked to extend this app into a historical and scientific documentary engine. Their priority
+  order: Blender automation, reusable 3D historical templates, Manim and flowcharts, optional ComfyUI,
+  the existing Kokoro narration, then automated sync and FFmpeg rendering. Plan approved as written in
+  docs/ROADMAP.md. Code lives in this repo; `engine/` stays an unchanged copy.
 - Hardware verdict (measured): Kokoro, Manim and EEVEE are fine; Cycles only for hero shots; ComfyUI
-  limited to SD 1.5 (SDXL only with --lowvram); no Flux or AI video on 4 GB. AI visuals are stills given
-  motion (Ken Burns or depth parallax).
+  limited to SD 1.5; no Flux or AI video on 4 GB. EEVEE benchmark is in the roadmap's "target machine"
+  section: 0.20 s/frame preview, 0.60 at 720p, 1.64 at 1080p (simple turntable scene).
 - Every segment renders as a silent clip of exactly its timeline frames; FFmpeg concatenates them and
-  lays one narration WAV under them (sample-exact). Manim captions, header and logo are off in documentary
-  mode: the composer will draw them for every clip alike (SRT now, burned-in captions in Phase 6).
-- Consecutive Manim segments joined by `"keep": true` render as one span; otherwise one clip per segment,
-  so the cache re-renders only what changed. Clips are named by segment id, not position.
-- Blender writes a PNG sequence with `use_overwrite = False`, so a stopped render resumes; empty
-  placeholder PNGs are deleted before a rerun.
+  lays one narration WAV under them. Manim captions, header and logo are off in documentary mode.
+- Blender 4.5.10 LTS and FFmpeg 9.1 were installed by the user with winget; blender.exe is set to High
+  performance (registry `HKCU\Software\Microsoft\DirectX\UserGpuPreferences`).
+- Label defaults in `backends/blender/lib/effects.py` were raised after looking at frames: size 0.24 and
+  lift 0.18 times the target radius (0.16 and 0.35 were tiny and at the frame edge).
 
 ## Done (committed)
 
-- 84a04ed: `pipeline/timeline.py`, `plan.py`, `tools.py`, `compose/ffmpeg.py`, `tests/test_pipeline.py`
-- 15b3bf6: `runner/doc_scene.py`. Verified: narrated demo spans rendered 124, 194 and 127 frames for 124,
-  194 and 127 on the timeline, with no caption box.
-- f3644d4: `docs/ROADMAP.md` and the README link
+- 84a04ed timeline, plan, tools, compose/ffmpeg; 15b3bf6 Manim spans; f3644d4 roadmap
+- 8e05277 Blender backend (render_shot, lib, artifact_turntable): worked on 4.5 at the first run
+- 8d6f0ee `python -m pipeline build` (+ fix: clip cache creates its folder up front)
+- d05c7ea `app/core/sources.py` script checks
+- 157904d doctor checks: Blender, FFmpeg, ffprobe, free disk, NVIDIA GPU, High performance, Cycles devices
+- 3ab9097 roadmap: Phase 1 ticked with hashes, benchmark table
 
-## Written, not committed (waits on Blender and FFmpeg)
+Verified: demo build gives clips of 124, 177, 194, 127 frames for the same on the timeline; 622 video
+frames, audio the same length; label pops in on cue 1 (frame 67) of the Blender shot.
 
-- `backends/blender/` (render_shot.py, lib/, templates/artifact_turntable/): never run yet
-- `pipeline/build.py`, `pipeline/__main__.py` (`timeline`, `plan` and `tools` commands already work)
-- `app/core/sources.py`, the `app/core/scriptmodel.py` hook, `tests/test_sources.py`: tests pass, held
-  back because they read the Blender template catalogue
+## Not mine, left alone
 
-## Blocker
-
-Blender and FFmpeg are not installed. The `winget install` was refused by the auto-mode permission
-check; do not try to get round it. The user installs them, or approves the command when asked:
-`winget install --id BlenderFoundation.Blender.LTS.4.5 -e` and `winget install --id Gyan.FFmpeg -e`.
-Then set blender.exe to High performance in Windows Graphics settings.
+During the session someone else rewrote `README.md` (uncommitted, now a proposal-style "Historical &
+Scientific Explainer Video Engine" document) and added `AGENTS.md` and `.claude/skills/`. Not touched,
+not committed. Ask the user whether that rewrite is theirs and meant to replace the app README.
 
 ## Next step
 
-1. `python -m pipeline tools` (engine Python) finds blender, ffmpeg and ffprobe.
-2. `python -m pipeline build tests/_work/doc/demo --no-narrate` (the demo is narrated already; recreate it
-   from `doc_script()` if `tests/_work` was cleared). Fix what the first real Blender run shows: lib/ is
-   untested against Blender 4.5's API (EEVEE engine name, keyframes on modifiers, `Action` slots).
-3. Look at frames of the Blender clip; check the label and highlight land on their sentences.
-4. Add the Blender, FFmpeg and GPU checks to `runner/doctor_check.py`; benchmark EEVEE s/frame at 720p and
-   1080p on the GTX 1650 and put it in the README.
-5. Commit the held files in reviewed pieces; tick Phase 1 in docs/ROADMAP.md with the hashes.
+1. Settle the README with the user; then put the benchmark table in it (the last open Phase 1 item).
+2. Phase 2 in docs/ROADMAP.md: `ancient_city`, then `tabletop_map` templates.
