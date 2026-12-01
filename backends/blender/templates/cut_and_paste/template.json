@@ -1,0 +1,35 @@
+{
+ "name": "cut_and_paste",
+ "title": "Cut-and-paste geometry (completing the square)",
+ "description": "Clay slabs on a board act out the Old Babylonian 'cut and paste' reading of a rectangle problem (YBC 6967 by default): two numbers whose product is `area` and whose difference is `diff`. The rectangle is cut, halved, moved round the corner, completed to a square, and undone to give the two numbers. A modern reconstruction of the reasoning (after J. Høyrup), not a picture of anything on a tablet.",
+ "params": {
+  "area": {"type": "number", "default": 60, "description": "the product of the two numbers (the rectangle's area)"},
+  "diff": {"type": "number", "default": 7, "description": "how much the larger number exceeds the smaller"},
+  "unit": {"type": "number", "default": 0.1, "description": "metres per unit of length on the board"},
+  "square_color": {"type": "color", "default": "#C9A27A", "description": "the square part and the slabs at first"},
+  "strip_color": {"type": "color", "default": "#B5653A", "description": "the excess strip once it is cut off"},
+  "corner_color": {"type": "color", "default": "#E2B33C", "description": "the missing corner"},
+  "board_color": {"type": "color", "default": "#2A221C", "description": "the board under the slabs"},
+  "light": {"type": "choice", "default": "studio", "choices": ["museum", "studio", "daylight", "dusk", "night"]},
+  "background": {"type": "color", "default": "#110E0B", "description": "the room"}
+ },
+ "targets": {
+  "board": "the board: frame this for the whole demonstration",
+  "square": "the square part of the rectangle",
+  "strip": "the two halves of the excess strip",
+  "corner": "the missing corner square"
+ },
+ "events": {
+  "build": "the rectangle rises out of the board, its area written on it",
+  "cut": "the excess strip slides off and changes colour; its width is written under it",
+  "halve": "the strip splits into two halves; each half's width is written under it",
+  "move": "one half lifts, turns and settles along the top of the square, leaving an L shape",
+  "corner": "the missing corner square drops in, its area written on it",
+  "complete": "the whole square's area and its side are written",
+  "answer": "the corner lifts away and the half goes back: the two numbers are written along the sides",
+  "note": "a line of text on the board in front: {\"text\": \"...\", \"line\": 0}"
+ },
+ "shots": [
+  {"camera": "static", "target": "board", "elevation": 58, "azimuth": 0, "distance": 0.78}
+ ]
+}

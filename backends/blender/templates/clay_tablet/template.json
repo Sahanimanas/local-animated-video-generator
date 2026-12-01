@@ -1,0 +1,24 @@
+{
+ "name": "clay_tablet",
+ "title": "Clay tablet with cuneiform numerals",
+ "description": "A clay tablet on a scribe's desk (a reed stylus, two blank tablets behind), lit low so the wedges cast shadows. \"write\" events press base-60 cuneiform numerals into it, wedge by wedge: upright wedges for ones, corner wedges for tens, with an optional modern caption on the desk beside each line. An illustrative reconstruction: the layout and the desk are not copied from any one tablet.",
+ "params": {
+  "width": {"type": "number", "default": 0.14, "description": "the tablet's width in metres"},
+  "height": {"type": "number", "default": 0.26, "description": "the tablet's height (top to bottom) in metres"},
+  "clay_color": {"type": "color", "default": "#A9875F", "description": "the tablet"},
+  "desk_color": {"type": "color", "default": "#3A2A1E", "description": "the desk"},
+  "props": {"type": "choice", "default": "yes", "choices": ["yes", "no"], "description": "the stylus and the tablets behind"},
+  "background": {"type": "color", "default": "#0C0907", "description": "the room"}
+ },
+ "targets": {
+  "tablet": "the tablet",
+  "page": "the tablet and the captions beside it",
+  "desk": "the tablet, the stylus and the tablets behind"
+ },
+ "events": {
+  "write": "press a number into the tablet: {\"number\": [1, 12, 15] (base-60 digits, 0 leaves a gap) or 7, \"line\": 0, \"caption\": \"72¼\", \"instant\": false}"
+ },
+ "shots": [
+  {"camera": "push_in", "target": "tablet", "elevation": 55, "azimuth": 0}
+ ]
+}

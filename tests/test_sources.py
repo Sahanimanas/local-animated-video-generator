@@ -26,6 +26,22 @@ class Sources(unittest.TestCase):
             self.assertEqual(meta["name"], name)
             self.assertTrue((sources.TEMPLATES / name / "build.py").is_file(), name)
 
+    def test_template_events(self):
+        """A template's own events (cut_and_paste's "move", clay_tablet's "write") pass; others do not."""
+        s = doc_script()
+        seg = s["segments"][1]
+        seg["scene"] = {"template": "cut_and_paste", "params": {"area": 60, "diff": 7},
+                        "shots": [{"camera": "orbit", "target": "board", "at": 0}],
+                        "events": [{"do": d, "at": 1} for d in ("build", "cut", "halve", "move", "corner", "complete", "answer")]
+                        + [{"do": "note", "text": "YBC 6967", "at": 0, "until": 2}]}
+        self.assertEqual([p.message for p in sm.validate(s) if p.level == "error"], [])
+        seg["scene"] = {"template": "clay_tablet", "shots": [{"camera": "push_in", "target": "page", "at": 0}],
+                        "events": [{"do": "write", "number": [1, 12, 15], "line": 4, "caption": "72¼", "at": 2},
+                                   {"do": "move", "at": 1}]}
+        errors = [p.message for p in sm.validate(s) if p.level == "error"]
+        self.assertEqual(len(errors), 1)
+        self.assertIn('"do" must be one of', errors[0])
+
     def test_catches_mistakes(self):
         s = doc_script()
         sc = s["segments"][1]["scene"]
