@@ -9,7 +9,7 @@ date as work lands, naming the commit that finished each item.
 
 | Phase | State |
 |---|---|
-| 1. Blender automation, timeline, minimal compose | **In progress** |
+| 1. Blender automation, timeline, minimal compose | **Done** (2026-12-01), but for the README benchmark copy |
 | 2. Reusable 3D templates | Not started |
 | 3. Manim and flowchart pieces | Span rendering done (as part of Phase 1); new pieces not started |
 | 4. ComfyUI | Not started |
@@ -25,13 +25,16 @@ Phase 1 in detail:
       against FFmpeg (84a04ed)
 - [x] Manim spans that end each segment on its timeline frame (`runner/doc_scene.py`): 124, 194 and 127
       frames rendered for 124, 194 and 127 on the timeline (15b3bf6)
-- [ ] Blender and FFmpeg installed; `python -m pipeline tools` finds them
-- [ ] Blender shot runner, cameras, events and `artifact_turntable` (`backends/blender/`): written, not run yet
-- [ ] Script checks for `source`, `scene`, `image`, `clip`, `hold`, `fps`, `mode` (`app/core/sources.py`):
-      written and tested; committed with the Blender templates they read
-- [ ] `python -m pipeline build` end to end on the demo project (`pipeline/build.py`, `pipeline/__main__.py`)
-- [ ] Setup checks for Blender, FFmpeg and the GPU (`runner/doctor_check.py`)
-- [ ] EEVEE seconds per frame on the GTX 1650, written into the README
+- [x] Blender 4.5.10 LTS and FFmpeg 9.1 installed (winget); `python -m pipeline tools` finds them
+- [x] Blender shot runner, cameras, events and `artifact_turntable` (`backends/blender/`): 177 frames for
+      177 on the timeline, the label on its cue; worked on Blender 4.5 at the first run (8e05277)
+- [x] Script checks for `source`, `scene`, `image`, `clip`, `hold`, `fps`, `mode` (`app/core/sources.py`)
+      (d05c7ea)
+- [x] `python -m pipeline build` end to end on the demo project (`pipeline/build.py`, `pipeline/__main__.py`):
+      622 frames from clips of 124, 177, 194 and 127, narration the same length; FFmpeg builders now run for real (8d6f0ee)
+- [x] Setup checks for Blender, FFmpeg, free disk and the GPU (`runner/doctor_check.py`) (157904d)
+- [x] EEVEE seconds per frame on the GTX 1650: measured, in "The target machine" below
+- [ ] The same benchmark in the README (waits on the README rewrite in progress)
 
 ## Context
 
@@ -48,12 +51,24 @@ file. All of it is timed to the Kokoro narration and put together by FFmpeg.
 ## The target machine: is it OK for this?
 
 Measured: **Ryzen 5 5600H (6C/12T), 16 GB RAM, GTX 1650 4 GB (laptop, plus Radeon iGPU), 171 GB
-free on C:**. Blender and FFmpeg are not installed (Manim muxes through PyAV today).
+free on C:**. Blender 4.5.10 LTS and FFmpeg 9.1 installed 2026-12-01.
+
+EEVEE benchmark (2026-12-01, GTX 1650, Blender set to High performance; the demo's `artifact_turntable`
+shot, one procedural amphora on a plinth, studio light, camera push-in then orbit, a label):
+
+| Quality | Frames | EEVEE samples | Time | s/frame | Per minute of 3D video |
+|---|---|---|---|---|---|
+| preview, 854×480 15 fps | 177 | 8 | 35 s | 0.20 | ~3 min |
+| 720p, 30 fps | 353 | 32 | 210 s | 0.60 | ~18 min |
+| 1080p, 30 fps | 353 | 48 | 579 s | 1.64 | ~49 min |
+
+A simple scene; denser Phase 2 templates (cities, maps) will be slower. Plan on preview builds while
+writing and one 1080p build overnight.
 
 | Part | Verdict on this machine |
 |---|---|
 | Kokoro narration, Manim | Fine (already proven: about 5 min of render per minute of 720p video with characters) |
-| Blender **EEVEE** at 720p/1080p, 30 fps | OK for stylised and low-poly documentary scenes. Roughly 1–3 s per frame at 1080p (benchmarked in Phase 1). 4 GB of VRAM means 2K textures, no heavy volumetrics, and modest polygon counts |
+| Blender **EEVEE** at 720p/1080p, 30 fps | OK for stylised and low-poly documentary scenes. 1.6 s per frame at 1080p for a simple scene (benchmark above). 4 GB of VRAM means 2K textures, no heavy volumetrics, and modest polygon counts |
 | Blender **Cycles** | Hero stills or very short shots only (tens of seconds per frame) |
 | ComfyUI **SD 1.5** (+ ControlNet depth, upscaler) | Works: about 15–30 s per 512×768 image. GTX 16-series may need fp32 (`--force-fp32` if images come out black), so it is slower |
 | ComfyUI **SDXL** | Only with `--lowvram`: minutes per image. Optional, not the default |
