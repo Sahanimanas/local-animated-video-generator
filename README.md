@@ -186,7 +186,7 @@ runner/       runs inside the engine Python:
                     project's logo and brand words; prints progress markers
   narrate.py        runs engine/tts_kokoro.py for a project (output folder and speed redirected)
   preview_voice.py  one sentence with a voice
-  doctor_check.py   packages, fonts, Kokoro model
+  doctor_check.py   packages, fonts, Kokoro model; Blender, FFmpeg, GPU, free disk
   manim.cfg         a shorter Manim log (renders run from this folder)
 engine/       the video engine, copied unchanged: explainer.py, characters.py, look.py, tts_kokoro.py
 ```

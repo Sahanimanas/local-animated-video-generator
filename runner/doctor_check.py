@@ -27,6 +27,20 @@ ENGINE_PKGS = [  # (import name, distribution, why)
 FONTS = [("Segoe UI", "captions and words in Latin script"), ("Nirmala UI", "captions in Devanagari (Hindi)"),
          ("Cambria Math", "formulas")]
 FIX_PKG = 'Run setup.ps1 to build .venv-engine, or: "<engine python>" -m pip install {dist}'
+ROOT = Path(__file__).resolve().parent.parent
+BLENDER_TESTED = (4, 5)   # backends/blender is written against Blender 4.5 LTS
+GPU_PREFS = r"Software\Microsoft\DirectX\UserGpuPreferences"
+NO_WINDOW = getattr(__import__("subprocess"), "CREATE_NO_WINDOW", 0)
+CYCLES_PROBE = (  # run inside Blender: which Cycles GPU devices it sees, as one JSON line
+    "import bpy, json\n"
+    "p = bpy.context.preferences.addons['cycles'].preferences\n"
+    "out = {}\n"
+    "for t in ('OPTIX', 'CUDA', 'HIP'):\n"
+    "    try:\n"
+    "        out[t] = [d.name for d in p.get_devices_for_type(t) if d.type == t]\n"
+    "    except Exception:\n"
+    "        out[t] = []\n"
+    "print('LAVG-CYCLES ' + json.dumps(out), flush=True)\n")
 
 
 def check(group, name, status, detail, fix=""):
@@ -62,6 +76,122 @@ def windows_fonts() -> set:
     except ImportError:
         pass
     return names
+
+
+def run(cmd: list, timeout: int = 60) -> str:
+    import subprocess
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, creationflags=NO_WINDOW,
+                              encoding="utf-8", errors="replace").stdout or ""
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def blender_version(line: str):
+    """(major, minor) from "Blender 4.5.10 LTS", or None."""
+    import re
+    m = re.match(r"\s*Blender\s+(\d+)\.(\d+)", line or "")
+    return (int(m.group(1)), int(m.group(2))) if m else None
+
+
+def gpu_preference(exe: str, prefs: dict):
+    """Windows' per-app GPU choice for exe: 0 let Windows decide, 1 power saving, 2 high performance; None unset."""
+    want = os.path.normcase(os.path.normpath(exe))
+    for name, data in prefs.items():
+        if os.path.normcase(os.path.normpath(name)) == want:
+            for part in str(data).split(";"):
+                k, _, v = part.partition("=")
+                if k.strip() == "GpuPreference" and v.strip().isdigit():
+                    return int(v)
+    return None
+
+
+def disk_check(free: int, where: str):
+    gb = free / 1e9
+    detail = f"{gb:.0f} GB free on {where}: Blender writes a PNG per frame (~1 to 3 MB at 1080p) before encoding"
+    if gb < 5:
+        return check("Documentary", "Free disk", "fail", detail, "Free at least 20 GB, or move the project to a bigger drive.")
+    if gb < 20:
+        return check("Documentary", "Free disk", "warn", detail, "A long 1080p build can need 20 GB or more while it runs.")
+    return check("Documentary", "Free disk", "ok", detail)
+
+
+def registry_values(key: str) -> dict:
+    out = {}
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as k:
+            i = 0
+            while True:
+                try:
+                    name, data, _ = winreg.EnumValue(k, i)
+                except OSError:
+                    break
+                out[name] = data
+                i += 1
+    except (ImportError, OSError):
+        pass
+    return out
+
+
+def documentary_checks() -> list:
+    """Blender, FFmpeg and the GPU: only documentary builds need them, so a missing one is a warning."""
+    import shutil
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from pipeline import tools
+    out = []
+    blender = tools.blender()
+    if not blender:
+        out.append(check("Documentary", "Blender", "warn", "not found: documentary 3D scenes need it",
+                         "winget install --id BlenderFoundation.Blender.LTS.4.5 -e  (or set LAVG_BLENDER to blender.exe)"))
+    else:
+        line = tools.version(blender)
+        ver = blender_version(line)
+        good = ver is not None and ver[:2] == BLENDER_TESTED
+        out.append(check("Documentary", "Blender", "ok" if good else "warn", f"{line or 'unknown version'} at {blender}",
+                         "" if good else "The 3D templates are written for Blender 4.5 LTS; other versions may break them."))
+    for name, fix in (("ffmpeg", "winget install --id Gyan.FFmpeg -e  (or set LAVG_FFMPEG to ffmpeg.exe)"),
+                      ("ffprobe", "it comes with FFmpeg: winget install --id Gyan.FFmpeg -e")):
+        exe = getattr(tools, name)()
+        if exe:
+            out.append(check("Documentary", name, "ok", f"{tools.version(exe, '-version').split(' Copyright')[0]} at {exe}"))
+        else:
+            out.append(check("Documentary", name, "warn", "not found: documentary builds join their clips with it", fix))
+    try:
+        out.append(disk_check(shutil.disk_usage(ROOT).free, ROOT.anchor or str(ROOT)))
+    except OSError:
+        pass
+
+    smi = shutil.which("nvidia-smi") or r"C:\Windows\System32\nvidia-smi.exe"
+    rows = [r.split(", ") for r in run([smi, "--query-gpu=name,memory.total,driver_version",
+                                        "--format=csv,noheader"], 30).strip().splitlines() if r.strip()]
+    if rows and len(rows[0]) == 3:
+        name, mem, drv = rows[0]
+        out.append(check("GPU", "NVIDIA GPU", "ok", f"{name}, {mem}, driver {drv}"))
+    else:
+        out.append(check("GPU", "NVIDIA GPU", "warn", "none found (nvidia-smi did not answer)",
+                         "Without an NVIDIA GPU, Blender renders on the CPU or iGPU: expect it to be several times slower."))
+    if blender:
+        pref = gpu_preference(blender, registry_values(GPU_PREFS))
+        if pref == 2:
+            out.append(check("GPU", "Blender on the NVIDIA GPU", "ok", "Windows Graphics settings: High performance"))
+        else:
+            what = {None: "not set", 0: "Let Windows decide", 1: "Power saving"}.get(pref, f"GpuPreference={pref}")
+            out.append(check("GPU", "Blender on the NVIDIA GPU", "warn", f"Windows Graphics settings: {what}, so EEVEE may run on the iGPU",
+                             f"Settings > System > Display > Graphics > add {blender} > Options > High performance."))
+        text = run([blender, "-b", "--factory-startup", "--python-expr", CYCLES_PROBE], 120)
+        found = next((ln[len("LAVG-CYCLES "):] for ln in text.splitlines() if ln.startswith("LAVG-CYCLES ")), None)
+        if found is None:
+            out.append(check("GPU", "Cycles devices", "warn", "Blender did not answer the device probe",
+                             "Cycles may fall back to the CPU; EEVEE (the default) is unaffected."))
+        else:
+            devs = json.loads(found)
+            best = next((t for t in ("OPTIX", "CUDA", "HIP") if devs.get(t)), None)
+            out.append(check("GPU", "Cycles devices", "ok" if best else "warn",
+                             f"{best}: {', '.join(devs[best])}" if best else "no GPU device: Cycles would render on the CPU",
+                             "" if best else "Update the NVIDIA driver; Cycles needs CUDA or OptiX on the GTX 1650."))
+    return out
 
 
 def main(voice: str) -> list:
@@ -122,6 +252,10 @@ def main(voice: str) -> list:
         out.append(check("Kokoro model", "espeak-ng", "ok" if have else "fail",
                          "installed: Kokoro reads non-English voices through it" if have else "missing: non-English voices need it",
                          "" if have else FIX_PKG.format(dist="espeakng-loader")))
+    try:
+        out += documentary_checks()
+    except Exception as e:  # noqa: BLE001  (never let these hide the checks above)
+        out.append(check("Documentary", "checks", "warn", f"could not run: {e!r}"))
     return out
 
 
