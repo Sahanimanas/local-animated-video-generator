@@ -7,6 +7,10 @@ app narrates it with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) and dra
 
 It is a front end for an existing video engine (`engine/`), which it runs unchanged.
 
+It is growing into a documentary engine (Blender 3D scenes, flowcharts, ComfyUI stills, all timed to
+the narration and put together by FFmpeg): the plan and its progress are in
+[`docs/ROADMAP.md`](docs/ROADMAP.md).
+
 ![Main window](docs/screenshots/02-main-light.png)
 
 | | |
