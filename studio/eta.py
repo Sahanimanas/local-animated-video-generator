@@ -129,10 +129,12 @@ class Rates:
 class Live:
     """The live estimate of one running job."""
 
-    def __init__(self, stages: dict[str, float]):
+    def __init__(self, stages: dict[str, float], order: tuple[str, ...] = STAGES, labels: dict | None = None):
         self.est = dict(stages)
+        self.order = tuple(order)
+        self.labels = labels or LABELS
         self.started = time.time()
-        self.stage = STAGES[0]
+        self.stage = self.order[0]
         self.stage_started = self.started
         self.fraction = 0.0
         self.done: dict[str, float] = {}
@@ -161,23 +163,24 @@ class Live:
             left = w * measured_left + (1 - w) * prior_left
         else:
             left = prior_left
-        later = STAGES[STAGES.index(self.stage) + 1:]
+        later = self.order[self.order.index(self.stage) + 1:]
         return left + sum(self.est.get(s, 0) for s in later)
 
     def snapshot(self) -> dict:
         now = time.time()
         target = now + self.remaining()
-        if self._finish_at is None or target > self._finish_at or                 self._finish_at - target > 0.35 * max(5.0, self._finish_at - now):
+        if self._finish_at is None or target > self._finish_at or \
+                self._finish_at - target > 0.35 * max(5.0, self._finish_at - now):
             self._finish_at = target  # later than promised, or much sooner: say so at once
         else:
             self._finish_at = 0.75 * self._finish_at + 0.25 * target  # a little sooner: glide
         left = max(0.0, self._finish_at - now)
         total = (now - self.started) + left
-        idx = STAGES.index(self.stage)
+        idx = self.order.index(self.stage)
         stages = []
-        for i, s in enumerate(STAGES):
+        for i, s in enumerate(self.order):
             state = "done" if i < idx else ("running" if i == idx else "pending")
-            stages.append({"key": s, "label": LABELS[s], "state": state,
+            stages.append({"key": s, "label": self.labels.get(s, s.title()), "state": state,
                            "fraction": 1.0 if state == "done" else (self.fraction if state == "running" else 0.0),
                            "seconds": round(self.done.get(s, self.est.get(s, 0)), 1)})
         return {"elapsed": round(now - self.started, 1), "remaining": round(left, 1),

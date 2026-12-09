@@ -42,10 +42,20 @@
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
     <symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/></symbol>
+    <symbol id="i-youtube" viewBox="0 0 24 24"><path d="M2.5 17a24.12 24.12 0 0 1 0-10 2 2 0 0 1 1.4-1.4 49.56 49.56 0 0 1 16.2 0A2 2 0 0 1 21.5 7a24.12 24.12 0 0 1 0 10 2 2 0 0 1-1.4 1.4 49.55 49.55 0 0 1-16.2 0A2 2 0 0 1 2.5 17"/><path d="m10 15 5-3-5-3z"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/></symbol>
+    <symbol id="i-clipboard" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M8 11h8M8 15h5"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></symbol>
+    <symbol id="i-pen" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.38 3.62a1 1 0 0 1 3 3L7.37 18.64a2 2 0 0 1-.86.5l-2.87.84a.5.5 0 0 1-.62-.62l.84-2.87a2 2 0 0 1 .5-.86z"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7M7 3v4a1 1 0 0 0 1 1h7"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
   </defs>
 </svg>
 
-<a class="skip" href="#script">Skip to the script</a>
+<a class="skip" href="#script" id="skipLink">Skip to the script</a>
 
 <header class="topbar">
   <div class="brand">
@@ -66,7 +76,18 @@
   </div>
 </header>
 
-<main class="layout">
+<nav class="apptabs-wrap" aria-label="Sections">
+  <div class="apptabs" role="tablist" aria-label="Video Studio">
+    <button class="apptab" role="tab" type="button" id="tabCreate" aria-controls="panelCreate" aria-selected="true">
+      <svg class="ic"><use href="#i-film"/></svg><span>Create video</span>
+    </button>
+    <button class="apptab" role="tab" type="button" id="tabWrite" aria-controls="panelWrite" aria-selected="false" tabindex="-1">
+      <svg class="ic"><use href="#i-pen"/></svg><span>Write script</span>
+    </button>
+  </div>
+</nav>
+
+<main class="layout" id="panelCreate" role="tabpanel" aria-labelledby="tabCreate">
   <!-- LEFT: script -->
   <section class="col col-left">
     <div class="card script-card">
@@ -239,6 +260,189 @@
     </div>
     <div class="lib-grid" id="library"></div>
     <p class="empty" id="libEmpty" hidden>No videos yet. Write a script, pick a voice and press <strong>Generate video</strong>. Finished videos show up here.</p>
+  </section>
+</main>
+
+<!-- ============================================================ WRITE SCRIPT -->
+<main class="layout wlayout" id="panelWrite" role="tabpanel" aria-labelledby="tabWrite" hidden>
+  <section class="col wcol-left">
+    <!-- sources -->
+    <div class="card" id="srcCard">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title"><svg class="ic"><use href="#i-file"/></svg>Sources</h2>
+          <p class="card-sub">Teacher lectures, notes pages, NCERT PDFs or a pasted transcript. Classroom talk is taken out.</p>
+        </div>
+      </div>
+      <div class="callout callout-warn" id="wWarn" hidden><svg class="ic"><use href="#i-alert"/></svg><span id="wWarnText"></span></div>
+      <div class="field">
+        <label for="srcInput">Add a link</label>
+        <div class="input-group">
+          <div class="input-icon grow">
+            <svg class="ic" id="srcKindIcon"><use href="#i-globe"/></svg>
+            <input id="srcInput" type="text" spellcheck="false" autocomplete="off" placeholder="Paste a YouTube or web page link, then press Enter">
+          </div>
+          <button class="btn btn-violet" type="button" id="srcAddBtn"><svg class="ic"><use href="#i-plus"/></svg>Add</button>
+        </div>
+        <p class="muted small" id="srcDetect" aria-live="polite"></p>
+      </div>
+      <div class="btn-row src-more">
+        <button class="btn btn-soft btn-sm" type="button" id="srcFileBtn"><svg class="ic"><use href="#i-upload"/></svg>Add file…</button>
+        <button class="btn btn-soft btn-sm" type="button" id="srcPasteBtn" aria-expanded="false" aria-controls="pasteBox"><svg class="ic"><use href="#i-clipboard"/></svg>Paste transcript</button>
+      </div>
+      <div class="paste-box" id="pasteBox" hidden>
+        <label for="pasteText">Transcript or notes</label>
+        <textarea id="pasteText" class="script paste" spellcheck="false" placeholder="Paste the lecture transcript or chapter text here. Greetings, attendance and other classroom talk are fine: they are removed."></textarea>
+        <div class="btn-row">
+          <button class="btn btn-violet btn-sm" type="button" id="pasteAdd"><svg class="ic"><use href="#i-plus"/></svg>Add as a source</button>
+          <button class="btn btn-ghost btn-sm" type="button" id="pasteCancel">Cancel</button>
+        </div>
+      </div>
+      <ul class="src-list" id="srcList" aria-label="Sources"></ul>
+      <div class="dropzone" id="dropZone">
+        <svg class="ic"><use href="#i-upload"/></svg>
+        <span>Drop <b>.txt .md .srt .vtt</b> files here<span id="dropPdf"> (use <b>Add file…</b> for PDFs)</span></span>
+      </div>
+    </div>
+
+    <!-- brief -->
+    <div class="card" id="briefCard">
+      <h2 class="card-title"><svg class="ic"><use href="#i-sparkles"/></svg>What to write</h2>
+      <div class="row-2">
+        <div class="field">
+          <label for="wTopic">Topic or chapter <span class="req" aria-hidden="true">required</span></label>
+          <input id="wTopic" type="text" maxlength="160" placeholder="e.g. Limits and Derivatives" required aria-required="true">
+        </div>
+        <div class="field">
+          <label for="wAudience">Audience</label>
+          <input id="wAudience" type="text" maxlength="120" value="Class 11 students">
+        </div>
+      </div>
+      <div class="row-2 seg-row">
+        <div class="field">
+          <span class="label" id="wLangLabel">Language</span>
+          <div class="seg" role="radiogroup" aria-labelledby="wLangLabel" id="wLang"></div>
+        </div>
+        <div class="field">
+          <span class="label" id="wEngLabel">English words written in</span>
+          <div class="seg" role="radiogroup" aria-labelledby="wEngLabel" id="wEng"></div>
+        </div>
+      </div>
+      <p class="hint" id="wEngHint"></p>
+      <div class="field top-gap">
+        <label for="wEngine">Voice it is tuned for</label>
+        <select id="wEngine"></select>
+        <p class="muted small" id="wEngineNote"></p>
+      </div>
+      <div class="field">
+        <span class="label" id="wStyleLabel">Style</span>
+        <div class="wstyles" role="radiogroup" aria-labelledby="wStyleLabel" id="wStyles"></div>
+      </div>
+      <div class="field">
+        <span class="label" id="wLenLabel">Target length</span>
+        <div class="seg seg-wrap" role="radiogroup" aria-labelledby="wLenLabel" id="wLen"></div>
+        <div class="custom-len" id="wLenCustomRow" hidden>
+          <label for="wLenCustom">Minutes</label>
+          <input id="wLenCustom" type="number" min="0.5" max="60" step="0.5" value="4">
+        </div>
+      </div>
+      <div class="field">
+        <label class="switch">
+          <input type="checkbox" id="wExamples" role="switch" checked>
+          <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+          <span>Keep worked examples <span class="opt">solved problems from the source stay in</span></span>
+        </label>
+      </div>
+      <div class="field">
+        <label for="wExtra">Extra instructions <span class="opt">optional</span></label>
+        <textarea id="wExtra" rows="3" placeholder="e.g. skip the history part, add one solved example, end with a 3-line recap"></textarea>
+      </div>
+    </div>
+
+    <div class="card generate-card write-card">
+      <button class="btn btn-primary btn-xl" type="button" id="writeBtn"><svg class="ic"><use href="#i-pen"/></svg><span>Write script</span></button>
+      <p class="est-main"><svg class="ic"><use href="#i-clock"/></svg><span id="wEst">Add a source and a topic</span></p>
+    </div>
+  </section>
+
+  <section class="col wcol-right">
+    <div class="card wscript-card" id="wCard" aria-live="polite">
+      <div class="job-head">
+        <div class="job-title-wrap">
+          <h2 class="card-title nomb"><svg class="ic"><use href="#i-pen"/></svg><span id="wTitle">Script</span></h2>
+          <span class="pill" id="wStatus" hidden></span>
+        </div>
+        <div class="job-actions" id="wActions"></div>
+      </div>
+
+      <!-- empty -->
+      <div class="w-empty" id="wEmpty">
+        <div class="w-empty-art" aria-hidden="true"><svg class="ic"><use href="#i-pen"/></svg></div>
+        <p class="w-empty-title">Your script appears here</p>
+        <p class="muted">Add a lecture, notes page or PDF on the left, say what the video is about, and press <strong>Write script</strong>.
+          Claude reads the sources, drops greetings, attendance and other classroom talk, and writes a narration tuned for the voice you pick.</p>
+      </div>
+
+      <!-- running -->
+      <div class="job-body" id="wRunning" hidden>
+        <p class="eta" id="wEta"><span class="eta-main">Starting…</span></p>
+        <div class="bar bar-lg" role="progressbar" aria-label="Overall progress" aria-valuemin="0" aria-valuemax="100" id="wBar"><span></span></div>
+        <ol class="stepper" id="wSteps"></ol>
+        <p class="detail" id="wDetail"></p>
+      </div>
+      <div class="callout callout-error" id="wError" hidden><svg class="ic"><use href="#i-alert"/></svg><span id="wErrorText"></span></div>
+      <details class="log" id="wLogWrap" hidden>
+        <summary><svg class="ic chev"><use href="#i-chevron"/></svg>Log</summary>
+        <pre id="wLog" tabindex="0"></pre>
+      </details>
+
+      <!-- done: the editor -->
+      <div class="w-done" id="wDone" hidden>
+        <dl class="counters" aria-live="polite">
+          <div><dt>Scenes</dt><dd id="wcScenes">0</dd></div>
+          <div><dt>Characters</dt><dd id="wcChars">0</dd></div>
+          <div><dt>About</dt><dd id="wcDur">—</dd></div>
+          <div><dt>To fix</dt><dd id="wcIssues">0</dd></div>
+        </dl>
+        <label class="sr-only" for="wScript">Script</label>
+        <textarea id="wScript" class="script wscript" spellcheck="false"></textarea>
+        <div class="btn-row w-actions" id="wDoneActions">
+          <button class="btn btn-primary" type="button" id="wUse"><svg class="ic"><use href="#i-arrow-right"/></svg>Use in Create video</button>
+          <button class="btn btn-emerald" type="button" id="wSave"><svg class="ic"><use href="#i-save"/></svg>Save</button>
+          <button class="btn btn-sky" type="button" id="wCopy"><svg class="ic"><use href="#i-copy"/></svg>Copy</button>
+          <button class="btn btn-soft" type="button" id="wAgain"><svg class="ic"><use href="#i-refresh"/></svg>Write again</button>
+        </div>
+        <div class="save-row" id="wSaveRow" hidden>
+          <label for="wSaveName">Save as</label>
+          <div class="input-group">
+            <input id="wSaveName" type="text" maxlength="80" spellcheck="false">
+            <button class="btn btn-emerald" type="button" id="wSaveOk"><svg class="ic"><use href="#i-check"/></svg>Save</button>
+            <button class="btn btn-ghost" type="button" id="wSaveCancel">Cancel</button>
+          </div>
+        </div>
+        <p class="muted small" id="wSavedPath" aria-live="polite"></p>
+
+        <div class="subtabs" role="tablist" aria-label="Script details" id="wSubtabs">
+          <button class="subtab" role="tab" type="button" id="stLint" aria-controls="spLint" aria-selected="true">Pronunciation <span class="count" id="nLint">0</span></button>
+          <button class="subtab" role="tab" type="button" id="stRemoved" aria-controls="spRemoved" aria-selected="false" tabindex="-1">Removed from source <span class="count" id="nRemoved">0</span></button>
+          <button class="subtab" role="tab" type="button" id="stNotes" aria-controls="spNotes" aria-selected="false" tabindex="-1">Notes <span class="count" id="nNotes">0</span></button>
+          <button class="subtab" role="tab" type="button" id="stSources" aria-controls="spSources" aria-selected="false" tabindex="-1">Sources <span class="count" id="nSources">0</span></button>
+        </div>
+        <div class="subpanel" id="spLint" role="tabpanel" aria-labelledby="stLint"></div>
+        <div class="subpanel" id="spRemoved" role="tabpanel" aria-labelledby="stRemoved" hidden></div>
+        <div class="subpanel" id="spNotes" role="tabpanel" aria-labelledby="stNotes" hidden></div>
+        <div class="subpanel" id="spSources" role="tabpanel" aria-labelledby="stSources" hidden></div>
+      </div>
+    </div>
+
+    <div class="card" id="savedCard">
+      <div class="card-head">
+        <h2 class="card-title nomb"><svg class="ic"><use href="#i-folder"/></svg>Saved scripts</h2>
+        <button class="btn btn-ghost btn-sm" type="button" id="savedRefresh" aria-label="Refresh the saved scripts"><svg class="ic"><use href="#i-refresh"/></svg></button>
+      </div>
+      <ul class="saved-list" id="savedList"></ul>
+      <p class="muted small" id="savedEmpty" hidden>Nothing saved yet. Press <b>Save</b> under a script to keep it.</p>
+    </div>
   </section>
 </main>
 

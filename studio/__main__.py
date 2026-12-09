@@ -74,12 +74,27 @@ def run_window(port: int) -> int:
 
     class Bridge(QObject):
         ask = Signal(str)
+        ask_file = Signal(str, str)
 
         def __init__(self):
             super().__init__()
             self.answer: str | None = None
             self.ready = threading.Event()
             self.ask.connect(self.pick)
+            self.ask_file.connect(self.pick_file)
+
+        @Slot(str, str)
+        def pick_file(self, title: str, kind: str) -> None:
+            filters = {"pdf": "PDF (*.pdf)", "text": "Text, subtitles, Word (*.txt *.md *.srt *.vtt *.docx)"}
+            flt = filters.get(kind, "Sources (*.pdf *.txt *.md *.srt *.vtt *.docx);;All files (*.*)")
+            self.answer = QFileDialog.getOpenFileName(win, title, "", flt)[0] or None
+            self.ready.set()
+
+        def file_picker(self, title: str, kind: str):
+            self.ready.clear()
+            self.ask_file.emit(title, kind)
+            self.ready.wait(600)
+            return self.answer
 
         @Slot(str)
         def pick(self, title: str) -> None:
@@ -101,6 +116,7 @@ def run_window(port: int) -> int:
 
     bridge = Bridge()
     server.State.picker = bridge.picker
+    server.State.file_picker = bridge.file_picker
 
     win = QMainWindow()
     win.setWindowTitle(APP_NAME)

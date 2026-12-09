@@ -23,7 +23,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import jobs as jb
-from . import settings, visuals, voices
+from . import settings, ttslint, visuals, voices
+from . import writer as wr
 from .render import RATIOS, size_for
 from .render.palettes import PALETTES
 from .tts import local, sarvam
@@ -51,6 +52,8 @@ SAMPLES = {
 class State:
     manager: jb.Manager | None = None
     picker = None  # set by the window: picker(title) -> str | None (runs a Qt folder dialog)
+    file_picker = None  # set by the window: file_picker(title, kind) -> str | None (a Qt file dialog)
+    writer: wr.WriterManager | None = None
     windowed = False
     _nvenc: bool | None = None
     _ids: dict[str, str] = {}  # job id -> folder, for /media
@@ -247,9 +250,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(job_snapshot(job)) if job else self._json({"error": "No such job."}, 404)
             if path == "/api/library":
                 return self._json({"items": library()})
-            if path == "/api/remote":  # the window asks: was a script sent to me? (taken once)
-                form, State.remote = State.remote, None
-                return self._json({"form": form})
+            if path == "/api/writer/state":
+                return self._json(wr.writer_state())
+            if path.startswith("/api/write/"):
+                job = State.writer.jobs.get(path.split("/")[3])
+                return self._json(job.snapshot()) if job else self._json({"error": "No such writer job."}, 404)
+            if path == "/api/scripts":
+                return self._json({"items": wr.saved_scripts()})
+            if path == "/api/remote":  # the window asks: was a script (or a writer brief) sent to me? (taken once)
+                sent, State.remote = State.remote, None
+                if sent and "write" in sent:
+                    return self._json({"form": None, "write": sent["write"]})
+                return self._json({"form": sent})
             if path.startswith("/media/preview/"):
                 name = Path(path).name
                 return self._file(PREVIEWS / name, "audio/wav")
@@ -294,10 +306,37 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/open":
                 open_path(str(body.get("path") or ""), bool(body.get("reveal")))
                 return self._json({"ok": True})
+            if path == "/api/write":
+                return self._json({"job": State.writer.submit(body).snapshot()})
+            if path.startswith("/api/write/") and path.endswith("/cancel"):
+                return self._json({"ok": State.writer.cancel(path.split("/")[3])})
+            if path == "/api/write/lint":
+                req = wr.clean_request({**body, "sources": [{"kind": "text", "value": "x"}], "topic": "x"})
+                text = str(body.get("script") or "")
+                return self._json({"lint": ttslint.lint(text, req["language"], req["english_words"], req["engine"]),
+                                   **ttslint.summary(text, req["engine"])})
+            if path == "/api/write/save":
+                text = str(body.get("script") or "")
+                if not text.strip():
+                    raise ValueError("The script is empty.")
+                return self._json({"path": wr.save_script(text, str(body.get("name") or "script"))})
+            if path == "/api/scripts/read":
+                return self._json({"script": wr.read_script(str(body.get("path") or ""))})
+            if path == "/api/pick-file":
+                if not State.file_picker:
+                    return self._json({"path": None})
+                return self._json({"path": State.file_picker(str(body.get("title") or "Choose a file"),
+                                                             str(body.get("kind") or "any"))})
             if path == "/api/pick-folder":
                 if not State.picker:
                     return self._json({"path": None})
                 return self._json({"path": State.picker(str(body.get("title") or "Choose a folder"))})
+            if path == "/api/remote" and isinstance(body.get("write"), dict):  # studio.send --write
+                brief = wr.clean_request(body["write"])
+                if not brief["sources"] or not brief["topic"]:
+                    raise ValueError("A writer request needs at least one source and a topic.")
+                State.remote = {"write": brief}
+                return self._json({"ok": True})
             if path == "/api/remote":  # python -m studio.send: hand a script to the open window
                 form = jb.clean_form(body)
                 if not form["script"].strip():
@@ -317,6 +356,8 @@ def start(port: int = 0) -> ThreadingHTTPServer:
     """Start the server on a thread; port 0 picks a free one. Returns the server (server.server_port)."""
     if State.manager is None:
         State.manager = jb.Manager()
+    if State.writer is None:
+        State.writer = wr.WriterManager()
     srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     srv.daemon_threads = True
     threading.Thread(target=srv.serve_forever, daemon=True, name="http").start()

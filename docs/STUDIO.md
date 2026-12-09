@@ -33,6 +33,39 @@ A blank line starts a new scene.
   English terms as they are said (the voices read Devanagari Hinglish most naturally); captions render
   Devanagari correctly in every font (Qt shapes it and falls back to Nirmala UI).
 
+## Script Writer (the "Write script" tab)
+
+Turns source material into a ready script: **YouTube lectures** (subtitles via yt-dlp, or the audio transcribed
+with faster-whisper when a video has none), **web pages** (notes sites), **PDF / Word / text / subtitle files**
+(PDFs Claude cannot get text from are read by Claude itself) and **pasted transcripts**. Steps: Fetch sources →
+Clean → Write → Tune → Done, with the same live ETA as videos.
+
+- **Clean:** classroom and channel talk is removed: greetings ("hello bacho, kya haal chal hai"), attendance
+  ("kya sab aa gaye hain, chalo class shuru karein"), mic and screen checks, chat housekeeping, like/share/
+  subscribe, promos, "theek hai? samjhe?". A rule-based first pass (`studio/sources.py: prefilter`), then Claude
+  removes the rest. Everything removed is listed in the "Removed from source" tab so you can check it.
+- **Write:** Claude Code (`claude -p`) keeps only the subject, re-checks the maths of worked examples, never adds
+  facts, fixes obvious auto-caption errors, and lists what it simplified or could not reconstruct in "Notes".
+- **Tune:** `studio/ttslint.py` checks every sentence for the voice it is meant for (digits, symbols, Roman Hindi,
+  missing nukta, long sentences, over-long scenes, stock openers); Claude fixes the errors (two rounds at most).
+  The check runs live while you edit the script.
+- "Use in Create video" puts the script into the video form; "Save" keeps it in `<output>\scripts\`.
+- From a terminal: `python -m studio.send --write --source <link or file> --topic "..." --minutes 4`.
+- Measured: an 18-minute Hindi lecture (YouTube, auto-subtitles) → a 13-scene, about 4-minute script in about
+  2 minutes, 23 lines of classroom talk removed, no pronunciation errors left.
+
+### Which script gives the most natural voice
+
+| Voice | Write | Why |
+|---|---|---|
+| Parler, Indic-TTS, Kokoro Hindi voices | **All Devanagari**, English words as they are said (लिमिट, फ़ंक्शन, एन सी ई आर टी) | these models read Devanagari; Latin words get mispronounced or skipped |
+| Sarvam Hinglish (enhi) voices | Devanagari Hindi; English terms in Devanagari or Roman | Sarvam reads code-mixed text; Devanagari is the safe choice, Roman also works |
+| English voices | English | |
+
+For every voice: **no digits or symbols** (टू, बटा, की पावर, टेंड्स टू, एफ़ डैश एक्स), **nukta** for f/z sounds,
+**commas where a teacher breathes** (especially before an answer: "जवाब है, टू एक्स"), "?" for questions, short
+sentences (under ~20 words), and short scenes for Parler (under ~350 characters).
+
 ## Visuals: AI scenes (Claude) or text only
 
 **AI scenes** (the default when the `claude` CLI is installed): after the voice and timing, Claude Code on this
