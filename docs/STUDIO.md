@@ -76,13 +76,23 @@ illustration primitives and toured with a camera as the narration names its part
 reconstruction"). Claude checks its own frames (`./check`: stills, page errors, layout audit) and fixes them,
 then the page is recorded frame by frame in headless Edge (4 browsers, ~42 fps at 1080p) and encoded on the GPU.
 
-- Measured: a 58 s 9:16 Qutub Minar video took 7 min 41 s: voice 12 s, Claude 6 min 28 s, recording 55 s.
-- If Claude or the page fails, the video is still made with the chosen text style, and the log says why.
-- The finished `scene.js` is cached: the same script and format again costs no Claude time.
-- Settings: the Claude CLI path, the model (default, Opus or Sonnet). Claude uses your Claude Code login.
+- **Several Claude agents at once.** A longer video is cut into chapters of whole scenes (10 to 30 sentences
+  each), and up to "Claude agents at once" (Settings, default 6) draw them at the same time, each on its own
+  page with the same kit and the whole video's timing; the recorder switches page at each chapter's first
+  sentence, so background, captions and progress bar run on without a seam. A short video (under about 20
+  sentences) stays one page, drawn by one agent. More chapters than agents wait for a free one.
+  Claude time for one page was about 2.5 min + 6 s a sentence (learnt in `stats.json`), so with 6 agents a
+  5-minute video (61 sentences) needs about 3.5 min instead of 8.5, and an hour (about 720 sentences, 24
+  chapters of 30) about 4 rounds of 5.5 min, ~22 min, instead of ~100. Each agent uses your Claude plan.
+- If Claude cannot draw a chapter (an error, a usage limit), that chapter shows its scene headings and the rest
+  of the video keeps its drawings; only if no chapter could be drawn is the video made with the text style.
+- Each chapter's `scene.js` is cached: the same script and format again costs no Claude time.
+- Settings: the Claude CLI path, the model (default, Opus or Sonnet), agents at once. Claude uses your Claude
+  Code login.
 - How it fits together: `studio/scenes/CONTRACT.md`; the kit API Claude gets: `studio/scenes/KIT.md`; the
-  examples it learns from: `studio/scenes/examples/`. A page can be watched by hand: open
-  `<job>/visuals/index.html` in a browser (scrubber at the bottom).
+  examples it learns from: `studio/scenes/examples/`. A chapter page can be watched by hand: open
+  `<job>/visuals/ch01/index.html` in a browser (scrubber at the bottom); each chapter folder has Claude's full
+  output in `claude.log`.
 
 **Text only**: the animated caption styles below, no Claude, fastest.
 

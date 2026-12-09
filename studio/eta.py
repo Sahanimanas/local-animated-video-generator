@@ -80,18 +80,28 @@ class Rates:
     def timing_seconds(self, scenes: int) -> float:
         return self.data["timing"]["fixed"] + self.data["timing"]["per_scene"] * scenes
 
-    def visuals_seconds(self, sentences: int) -> float:
+    def visuals_seconds(self, sentences, parallel: int = 1) -> float:
+        """sentences: one page's sentence count, or a list of chapter sizes drawn by `parallel` Claude agents at a
+        time (each chapter goes to the first free agent, in order, as studio/visuals.py runs them)."""
         v = self.data["visuals"]
-        return v["fixed"] + v["per_sentence"] * sentences
+        sizes = [sentences] if isinstance(sentences, (int, float)) else list(sentences)
+        if not sizes:
+            return 0.0
+        slots = [0.0] * max(1, min(int(parallel), len(sizes)))
+        for s in sizes:
+            k = slots.index(min(slots))
+            slots[k] += v["fixed"] + v["per_sentence"] * s
+        return max(slots)
 
     def plan(self, *, engine: str, chars: int, scenes: int, cached_chars: int, cached_scenes: int, pace: float,
              title: bool, style: str, width: int, height: int, fps: int, gpu: bool = False,
-             ai: bool = False, sentences: int = 0, visuals_cached: bool = False) -> dict:
+             ai: bool = False, sentences: int = 0, visuals_cached: bool = False,
+             chapters: list[int] | None = None, parallel: int = 1) -> dict:
         audio = self.audio_seconds(engine, chars, scenes, pace, title)
         stages = {
             "voice": self.voice_seconds(engine, chars - cached_chars, scenes - cached_scenes),
             "timing": self.timing_seconds(scenes),
-            "visuals": (8.0 if visuals_cached else self.visuals_seconds(sentences)) if ai else 0.0,
+            "visuals": (8.0 if visuals_cached else self.visuals_seconds(chapters or sentences, parallel)) if ai else 0.0,
             "render": self.render_seconds("html" if ai else style, width, height, fps, audio, gpu),
             "finish": self.data["finish"],
         }

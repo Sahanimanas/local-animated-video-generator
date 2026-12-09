@@ -5,7 +5,9 @@
     <app python> -m studio.render plan.json --stills OUT_DIR T1,T2,...          stills (AI scene pages)
 
 A plan with "visuals" (an AI scene page, studio/scenes/CONTRACT.md) is recorded in headless Edge/Chrome
-(studio/render/browser.py) instead of being painted with QPainter; everything else is the same.
+(studio/render/browser.py) instead of being painted with QPainter; everything else is the same. A long video may
+also have "pages" (one page per chapter, "visuals" = the first): every segment, still and --png picks the page
+for its time itself (browser.page_for), so nothing here depends on how many pages there are.
 
 Painting a frame is single-threaded CPU work (QPainter), so the video is cut into `workers` frame ranges, each
 painted by its own process on its own core and encoded to a video-only segment (NVENC on the NVIDIA GPU when

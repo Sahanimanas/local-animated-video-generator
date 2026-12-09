@@ -50,3 +50,23 @@ several browser processes in parallel, each recording a frame range to a video-o
 plan has `"visuals": "<path to visuals/index.html>"`; segments, the join, the narration and the `@@PROGRESS` /
 `@@DONE` lines are the same as for the Qt styles. Stills: `python -m studio.render plan.json --png out.png
 --preview T` works for HTML plans too (Claude uses it to look at its own frames).
+
+## Chapter pages (long videos): `plan["pages"]`
+
+A long video can be written by several Claude agents in parallel, one page per chapter, each in its own folder
+(`<job>/visuals/chNN/`: `index.html`, `kit.js`, `kit.css`, `timing.js`, its own `scene.js`). Every chapter page
+has the same kit and the **same full `TIMING`** (global times, all scenes), so the background, header, handle,
+progress bar and captions are identical across pages; each `scene.js` only draws its own chapter's explanation
+(its scenes' `K.S(i, j)` are global scene indices). The plan lists them, sorted by start:
+
+```json
+"pages": [{"index": "<abs path>/ch01/index.html", "start": 0.0}, {"index": "<abs path>/ch02/index.html", "start": 41.7}]
+```
+
+The page for time `t` is the last entry with `start <= t` (`browser.page_for(plan, t)`); the first start is 0.0.
+`"visuals"` stays set (to the first page), and without `"pages"` the one `"visuals"` page draws everything.
+The recorder switches pages in the same browser tab when a frame range crosses a chapter start (`Recorder.load`:
+the new page's `__ready` is awaited and checked like the first; the old page's errors do not count; about 0.1 s
+per switch at 1920x1080), so a chapter's page is seeked only to times from its start up to the next page's start
+(what it draws outside that span never shows). Stills and `--png --preview T` use the page for each time; with chapter pages, an
+error names its chapter folder (`ch03: ...`).

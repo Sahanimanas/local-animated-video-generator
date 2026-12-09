@@ -121,6 +121,24 @@ class Maths(unittest.TestCase):
         self.assertLessEqual(browser_workers(100000), BROWSER_CAP)
         self.assertGreaterEqual(browser_workers(2600), 1)
 
+    def test_page_for(self):
+        plan = {"visuals": "a/index.html"}
+        self.assertEqual(br.page_for(plan, 0.0), "a/index.html", "no pages: always visuals")
+        self.assertEqual(br.page_for(plan, 99.0), "a/index.html")
+        plan["pages"] = [{"index": "c1/index.html", "start": 0.0}, {"index": "c2/index.html", "start": 10.5},
+                         {"index": "c3/index.html", "start": 31.2}]
+        self.assertEqual(br.page_for(plan, 0.0), "c1/index.html")
+        self.assertEqual(br.page_for(plan, 10.49), "c1/index.html")
+        self.assertEqual(br.page_for(plan, 10.5), "c2/index.html", "a page starts at its start")
+        self.assertEqual(br.page_for(plan, 31.1), "c2/index.html")
+        self.assertEqual(br.page_for(plan, 500.0), "c3/index.html")
+        self.assertEqual(br.page_for(plan, br.frame_time(936, 30)), "c3/index.html", "31.2 s as a frame time")
+        self.assertEqual(br.page_for(dict(plan, pages=[]), 20.0), "a/index.html", "an empty list: visuals")
+        self.assertEqual(br.page_for(dict(plan, pages=plan["pages"][1:]), 1.0), "a/index.html",
+                         "before the first start: visuals")
+        self.assertEqual([br.page_rank(plan, t) for t in (0.0, 10.5, 40.0)], [1, 2, 3])
+        self.assertEqual(br.page_rank({"visuals": "x"}, 5.0), 0)
+
 
 PAGE = """<!doctype html><html><head><meta charset="utf-8"><style>
 html,body{margin:0;width:100vw;height:100vh;overflow:hidden;background:#000}
@@ -170,6 +188,137 @@ class Recording(unittest.TestCase):
         probe = subprocess.run([settings.ffprobe() or "ffprobe", "-v", "error", "-count_frames", "-show_entries",
                                 "stream=nb_read_frames", "-of", "csv=p=0", str(out)], capture_output=True, text=True)
         self.assertEqual(probe.stdout.strip(), "20")
+
+
+KIT = ROOT / "studio" / "scenes"
+CHAPTER_W, CHAPTER_H = 480, 270
+
+
+def chapter_scene(color: str) -> str:
+    """scene.js filling the kit's main region with one colour for the whole video."""
+    return ("const m = K.layout.main;\n"
+            f"K.svg(`<rect x=\"0\" y=\"0\" width=\"${{m.w}}\" height=\"${{m.h}}\" fill=\"{color}\"/>`,"
+            " { box: m, at: 0, keep: true, enter: \"none\" });\n")
+
+
+def make_chapters(root: Path, colors: list[str], starts: list[float], duration: float) -> dict:
+    """One page per chapter (chNN/: the kit, the same full TIMING, its own scene.js) and a plan with "pages"."""
+    bounds = starts + [duration]
+    scenes = [{"index": k, "heading": f"Chapter {k + 1}", "start": a, "end": b,
+               "sentences": [{"text": f"Chapter {k + 1}.", "start": a, "end": b,
+                              "words": [{"text": "Chapter", "start": a, "end": (a + b) / 2}]}]}
+              for k, (a, b) in enumerate(zip(bounds, bounds[1:]))]
+    timing = {"width": CHAPTER_W, "height": CHAPTER_H, "fps": 30, "duration": duration, "ratio": "16:9",
+              "title": "", "title_end": 0.0, "header": "Test", "handle": "", "palette": "night", "scenes": scenes}
+    pages = []
+    for k, (color, start) in enumerate(zip(colors, starts)):
+        d = root / f"ch{k + 1:02d}"
+        d.mkdir(parents=True)
+        for name in ("kit.js", "kit.css"):
+            (d / name).write_bytes((KIT / name).read_bytes())
+        (d / "index.html").write_bytes((KIT / "template.html").read_bytes())
+        (d / "timing.js").write_text("window.TIMING = " + json.dumps(timing) + ";\n", encoding="utf-8")
+        (d / "scene.js").write_text(chapter_scene(color), encoding="utf-8")
+        pages.append({"index": str(d / "index.html"), "start": start})
+    return {"width": CHAPTER_W, "height": CHAPTER_H, "fps": 30, "duration": duration,
+            "visuals": pages[0]["index"], "pages": pages}
+
+
+def colour_name(r: int, g: int, b: int) -> str:
+    if r > 170 and g < 90 and b < 90:
+        return "red"
+    if b > 170 and r < 90 and g < 90:
+        return "blue"
+    return f"other({r},{g},{b})"
+
+
+def png_colour(path: Path, x: int, y: int) -> str:
+    from PySide6.QtGui import QImage
+
+    img = QImage(str(path))
+    c = img.pixelColor(x, y)
+    return colour_name(c.red(), c.green(), c.blue())
+
+
+@unittest.skipUnless(any(Path(p).exists() for p in br.BROWSERS), "no Edge or Chrome installed")
+class ChapterPages(unittest.TestCase):
+    """Two chapter pages (same kit and TIMING; chapter 1 draws red, chapter 2 blue) switched at 1.0 s."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="test-chapters-"))
+        self.plan = make_chapters(self.tmp, ["#ff0000", "#0000ff"], [0.0, 1.0], 2.0)
+        self.x, self.y = CHAPTER_W // 2, CHAPTER_H // 2  # inside the main region
+
+    def test_stills_switch_pages_in_any_order(self):
+        times = [1.5, 0.5, 1.0, 0.0, 1.9, 0.9]
+        paths, errors = br.stills(self.plan, times, self.tmp / "st")
+        self.assertEqual(errors, [])
+        self.assertEqual(len(paths), len(times))
+        self.assertEqual([int(p.stem.split("_")[1]) for p in paths], list(range(len(times))), "the given order")
+        got = [png_colour(p, self.x, self.y) for p in paths]
+        self.assertEqual(got, ["blue", "red", "blue", "red", "blue", "red"])
+
+    def test_still_html_uses_the_page_for_t(self):
+        out = self.tmp / "one.png"
+        br.still_html(self.plan, 1.4, str(out))
+        self.assertEqual(png_colour(out, self.x, self.y), "blue")
+        br.still_html(self.plan, 0.4, str(out))
+        self.assertEqual(png_colour(out, self.x, self.y), "red")
+
+    def test_missing_chapter_page(self):
+        Path(self.plan["pages"][1]["index"]).unlink()
+        paths, errors = br.stills(self.plan, [0.5, 1.5], self.tmp / "st3")
+        self.assertEqual(len(paths), 1, "chapter 1 still made")
+        self.assertTrue(any("does not exist" in e for e in errors), errors)
+        rec = br.Recorder(self.plan, "png")
+        try:
+            with self.assertRaises(br.PageError):
+                rec.load(self.plan["pages"][1]["index"])
+        finally:
+            rec.close()
+
+    def test_errors_of_the_old_page_do_not_count(self):
+        ch1 = Path(self.plan["pages"][0]["index"]).parent
+        (ch1 / "scene.js").write_text(chapter_scene("#ff0000") + "setTimeout(() => { throw new Error('late'); }, 0);\n",
+                                      encoding="utf-8")
+        rec = br.Recorder(self.plan, "png", strict=False)
+        try:
+            rec.seek(0.2)
+            rec.errors.clear()  # whatever chapter 1 reported is chapter 1's
+            rec.page.events.append({"method": "Runtime.exceptionThrown",
+                                    "params": {"exceptionDetails": {"text": "stale event from chapter 1"}}})
+            rec.load(self.plan["pages"][1]["index"])
+            rec.seek(1.5)
+            self.assertEqual(rec.errors, [])
+            self.assertEqual(rec._browser_errors(), [])
+        finally:
+            rec.close()
+
+    def test_errors_name_the_chapter(self):
+        ch2 = Path(self.plan["pages"][1]["index"]).parent
+        (ch2 / "scene.js").write_text("K.nope();\n", encoding="utf-8")
+        paths, errors = br.stills(self.plan, [0.5, 1.5], self.tmp / "st4")
+        self.assertTrue(errors and all(e.startswith("ch02: ") for e in errors), errors)
+
+    def test_segment_across_the_boundary(self):
+        from studio import settings
+        from studio.render.__main__ import encoder_args
+
+        ff = settings.ffmpeg()
+        if not ff:
+            self.skipTest("no FFmpeg")
+        out = self.tmp / "seg.mp4"
+        code = br.segment_html(dict(self.plan, ffmpeg=ff), 20, 40, str(out), "libx264", encoder_args)
+        self.assertEqual(code, 0)
+        raw = subprocess.run([ff, "-v", "error", "-i", str(out), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                             capture_output=True).stdout
+        size = CHAPTER_W * CHAPTER_H * 3
+        self.assertEqual(len(raw), 20 * size)
+        got = []
+        for f in range(20):
+            o = f * size + (self.y * CHAPTER_W + self.x) * 3
+            got.append(colour_name(raw[o], raw[o + 1], raw[o + 2]))
+        self.assertEqual(got, ["red"] * 10 + ["blue"] * 10, "frames 20-29 from chapter 1, 30-39 from chapter 2")
 
 
 if __name__ == "__main__":

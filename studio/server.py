@@ -70,6 +70,7 @@ def public_settings(data: dict) -> dict:
             "ffmpeg": data.get("ffmpeg", ""), "encoder": data.get("encoder") or "auto",
             "theme": data.get("theme", "system"), "sarvam_key_set": bool(key),
             "claude": data.get("claude", ""), "claude_model": data.get("claude_model", ""),
+            "claude_parallel": settings.claude_parallel(data),
             "sarvam_key_masked": settings.masked(key), "last": data.get("last") or {}}
 
 

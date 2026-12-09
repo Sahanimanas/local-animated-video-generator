@@ -6,6 +6,10 @@ JPEG/PNG frames go to FFmpeg as an image pipe from a separate thread, so capturi
 
     segment_html(plan, start, end, out, encoder)   one frame range -> a video-only segment (a child process)
     still_html(plan, t, out_png)                   one picture (Claude looks at these to check its scenes)
+    stills(plan, times, out_dir)                   several pictures in one browser session
+
+Long videos can have one page per chapter (plan["pages"], CONTRACT.md): the same kit and TIMING, each page
+drawing its own chapter; page_for(plan, t) picks the page and the recorder switches pages in the same tab.
 
 The browser is always ended with its whole process tree (taskkill /T), so no msedge.exe is left behind.
 """
@@ -262,17 +266,33 @@ def file_url(path: str | Path) -> str:
     return Path(path).resolve().as_uri() + "#record"
 
 
-class Recorder:
-    """One browser, one page with the scene loaded, ready to seek and capture."""
+def page_for(plan: dict, t: float) -> str:
+    """The scene page drawing time `t`: the last of plan["pages"] (chapter pages, sorted by start) whose start is
+    <= t, else plan["visuals"] (one page for the whole video, or t before the first start)."""
+    chosen = plan.get("visuals")
+    for p in plan.get("pages") or []:
+        if float(p.get("start", 0.0)) <= t + 1e-6:  # a frame time i/fps equal to a start, give or take rounding
+            chosen = p["index"]
+        else:
+            break
+    return str(chosen)
 
-    def __init__(self, plan: dict, fmt: str = "jpeg", quality: int = 92, strict: bool = True):
+
+class Recorder:
+    """One browser, one page with the scene loaded, ready to seek and capture. With chapter pages
+    (plan["pages"]), load() switches the same browser tab to another chapter's page."""
+
+    def __init__(self, plan: dict, fmt: str = "jpeg", quality: int = 92, strict: bool = True, at: float = 0.0):
         """strict: raise PageError on any page error. Not strict (stills for Claude): collect them in .errors
-        and keep going as far as the page allows."""
+        and keep going as far as the page allows. at: the first time it will seek (picks the chapter page)."""
         self.W, self.H = int(plan["width"]), int(plan["height"])
         self.fmt, self.quality, self.strict = fmt, quality, strict
         self.errors: list[str] = []
-        if not Path(plan["visuals"]).is_file():
-            raise PageError(f"the scene page {plan['visuals']} does not exist")
+        self.multi = len(plan.get("pages") or []) > 1
+        self.index = ""  # the page loaded now
+        first = page_for(plan, at)
+        if not Path(first).is_file():  # before starting a browser
+            raise PageError(f"the scene page {first} does not exist")
         self.browser = Browser(self.W, self.H, plan.get("browser"), gpu=bool(plan.get("browser_gpu")))
         try:
             self.page = self.browser.new_page()
@@ -282,13 +302,34 @@ class Recorder:
             self.page.call("Emulation.setDeviceMetricsOverride",
                            {"width": self.W, "height": self.H, "deviceScaleFactor": 1, "mobile": False})
             self.page.call("Emulation.setDefaultBackgroundColorOverride", {"color": {"r": 0, "g": 0, "b": 0, "a": 1}})
-            self.page.call("Page.navigate", {"url": file_url(plan["visuals"])})
-            self._wait_ready()
+            self.load(first)
         except Exception:
             self.close()
             raise
 
+    def load(self, index: str) -> None:
+        """Open the scene page `index` in this tab and wait until it is ready (same checks as the first page).
+        Errors of the page left behind are not counted against this one. A missing file raises PageError."""
+        if not Path(index).is_file():
+            raise PageError(f"the scene page {index} does not exist")
+        if self.index:  # mark the old document, so the ready wait cannot see its __ready / __seek
+            try:
+                self.page.evaluate("window.__studioOld = true", timeout=5)
+            except (PageError, RuntimeError, OSError):
+                pass
+        self.page.events.clear()  # the old page's exceptions and log errors
+        self.index = str(index)
+        r = self.page.call("Page.navigate", {"url": file_url(index)})
+        if r.get("errorText"):
+            self._fail(f"opening the page failed: {r['errorText']}")
+        self._wait_ready()
+
+    def _where(self, msg: str) -> str:
+        """With chapter pages, say which chapter (its folder) an error came from."""
+        return f"{Path(self.index).parent.name}: {msg}" if self.multi and self.index else msg
+
     def _fail(self, msg: str) -> None:
+        msg = self._where(msg)
         if self.strict:
             raise PageError(msg)
         if msg not in self.errors:
@@ -313,11 +354,12 @@ class Recorder:
     def _wait_ready(self) -> None:
         t0 = time.time()
         while True:  # navigation is async: wait until the page defines __ready and __seek
-            if self.page.evaluate("typeof window.__ready !== 'undefined' && typeof window.__seek === 'function'"):
+            if self.page.evaluate("!window.__studioOld && typeof window.__ready !== 'undefined'"
+                                  " && typeof window.__seek === 'function'"):
                 break
-            errs = (self.page.evaluate("(window.__errors || []).slice(0, 3)") or []) + self._browser_errors()
+            errs = (self.page.evaluate("window.__studioOld ? [] : (window.__errors || []).slice(0, 3)") or [])                 + self._browser_errors()
             if errs and self.strict:
-                raise PageError("; ".join(map(str, errs)))
+                self._fail("; ".join(map(str, errs)))
             if time.time() - t0 > (READY_TIMEOUT if not errs else 3.0):
                 for e in errs:
                     self._fail(str(e))
@@ -335,7 +377,7 @@ class Recorder:
         errs = self.page.evaluate("(window.__errors || []).slice(0, 10)") or []
         if errs:
             if self.strict:
-                raise PageError("; ".join(map(str, errs[:3])))
+                self._fail("; ".join(map(str, errs[:3])))
             for e in errs:
                 self._fail(str(e))
 
@@ -346,12 +388,12 @@ class Recorder:
                 timeout=SEEK_TIMEOUT)
         except (PageError, RuntimeError, OSError) as e:
             if self.strict:
-                raise PageError(f"__seek({t:.3f}) failed: {e}") from None
+                raise PageError(self._where(f"__seek({t:.3f}) failed: {e}")) from None
             self._fail(f"__seek({t:.3f}) failed: {e}")
             return
         if errs:
             if self.strict:
-                raise PageError("; ".join(map(str, errs[:3])))
+                self._fail("; ".join(map(str, errs[:3])))
             for e in errs:
                 self._fail(str(e))
 
@@ -373,6 +415,11 @@ class Recorder:
 # ---------------------------------------------------------------------- entry points used by __main__.py
 def frame_time(i: int, fps: int) -> float:
     return i / fps
+
+
+def page_rank(plan: dict, t: float) -> int:
+    """The position in plan["pages"] of the page for `t` (0 without chapter pages)."""
+    return sum(1 for p in plan.get("pages") or [] if float(p.get("start", 0.0)) <= t + 1e-6)
 
 
 def segment_html(plan: dict, start: int, end: int, out: str, encoder: str, encoder_args, fmt: str = "jpeg") -> int:
@@ -407,9 +454,13 @@ def segment_html(plan: dict, start: int, end: int, out: str, encoder: str, encod
         rec = None
         code = 1
         try:
-            rec = Recorder(plan, fmt)
+            rec = Recorder(plan, fmt, at=frame_time(start, fps))
             for i in range(start, end):
-                rec.seek(frame_time(i, fps))
+                t = frame_time(i, fps)
+                index = page_for(plan, t)
+                if index != rec.index:  # the range crosses into another chapter's page
+                    rec.load(index)
+                rec.seek(t)
                 frames_q.put(rec.capture())
                 if err:
                     break
@@ -434,7 +485,7 @@ def segment_html(plan: dict, start: int, end: int, out: str, encoder: str, encod
 
 
 def still_html(plan: dict, t: float, out: str) -> None:
-    rec = Recorder(plan, "png")
+    rec = Recorder(plan, "png", at=t)
     try:
         rec.seek(t)
         Path(out).write_bytes(rec.capture())
@@ -448,18 +499,29 @@ def stills(plan: dict, times: list[float], out_dir: Path, layout: dict | None = 
     the kit's layout audit (K.check(): overlaps, text in the caption bar, off-stage) at each time is put in it."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    try:
-        rec = Recorder(plan, "png", strict=False)  # RuntimeError if no browser: the caller's problem
+    # chapter pages: visit the times page by page (each page loaded once), file names keep the given order
+    order = sorted(range(len(times)), key=lambda k: (page_rank(plan, times[k]), k))
+    try:  # RuntimeError if no browser: the caller's problem
+        rec = Recorder(plan, "png", strict=False, at=times[order[0]] if times else 0.0)
     except PageError as e:  # e.g. the page file is missing
         return [], [str(e)]
-    paths: list[Path] = []
+    made: dict[int, Path] = {}
     try:
-        for k, t in enumerate(times):
+        for k in order:
+            t = times[k]
+            index = page_for(plan, t)
+            if index != rec.index:
+                try:
+                    rec.load(index)
+                except PageError as e:  # a chapter page missing: its stills are skipped, the others still made
+                    if str(e) not in rec.errors:
+                        rec.errors.append(str(e))
+                    continue
             rec.seek(t)
             p = out_dir / f"still_{k:02d}_{t:.2f}.png"
             try:
                 p.write_bytes(rec.capture())
-                paths.append(p)
+                made[k] = p
             except (RuntimeError, OSError) as e:
                 rec._fail(f"capturing t={t:.2f} failed: {e}")
             if layout is not None:
@@ -475,4 +537,4 @@ def stills(plan: dict, times: list[float], out_dir: Path, layout: dict | None = 
         rec._fail(f"the browser stopped: {e}")
     finally:
         rec.close()
-    return paths, rec.errors
+    return [made[k] for k in sorted(made)], rec.errors  # in the order the times were given

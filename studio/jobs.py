@@ -92,6 +92,7 @@ class Job:
         self.estimate: dict = {}
         self.detail = "Waiting for the job before it"
         self.proc: subprocess.Popen | None = None
+        self.procs: list[subprocess.Popen] = []  # Claude agents running side by side (AI scenes)
         self.cancel_requested = False
         self.video = ""
         self.duration = 0.0
@@ -149,13 +150,16 @@ class Manager:
         cached = [sc for sc in s.scenes if (CACHE / f"{voice_key(form, sc.text)}.wav").exists()]
         gpu = settings.encoder() == "h264_nvenc"
         ai = form["visuals"] == "ai" and bool(visuals.claude_exe())
+        par = settings.claude_parallel()
+        chs = visuals.chapters([len(sc.sentences) for sc in s.scenes], par)
+        counts = [len(sc.sentences) for sc in s.scenes]
         plan = self.rates.plan(engine=form["engine"], chars=s.chars, scenes=len(s.scenes),
                                cached_chars=sum(sc.chars for sc in cached), cached_scenes=len(cached),
                                pace=form["pace"], title=bool(s.title), style=form["style"], width=w, height=h,
                                fps=form["fps"], gpu=gpu, ai=ai,
-                               sentences=sum(len(sc.sentences) for sc in s.scenes))
+                               sentences=sum(counts), chapters=[sum(counts[a:b]) for a, b in chs], parallel=par)
         plan.update(scenes=len(s.scenes), words=s.words, chars=s.chars, title=s.title, width=w, height=h,
-                    cached_scenes=len(cached))
+                    cached_scenes=len(cached), chapters=len(chs), agents=min(par, len(chs)) if ai else 0)
         return plan
 
     def submit(self, form: dict) -> Job:
@@ -188,9 +192,11 @@ class Manager:
                 if job_id in self.queue:
                     self.queue.remove(job_id)
             job.status, job.detail = "cancelled", "Cancelled before it started"
-        elif job.proc and job.proc.poll() is None:
-            job.proc._studio_cancelled = True  # type: ignore[attr-defined]
-            _kill_tree(job.proc)
+        else:
+            for proc in [job.proc, *list(job.procs)]:
+                if proc and proc.poll() is None:
+                    proc._studio_cancelled = True  # type: ignore[attr-defined]
+                    _kill_tree(proc)
         return True
 
     def list(self) -> list[dict]:
@@ -387,32 +393,40 @@ class Manager:
             job.live.progress(1.0)
             return
         job.detail = "Claude is planning the visuals"
-        t0 = time.time()
-        sentences = sum(len(sc["sentences"]) for sc in plan["scenes"])
+        lock = threading.Lock()
 
         def log(text: str) -> None:
             job.detail = text
             job.say(text)
 
         def register(proc):
-            job.proc = proc
+            with lock:
+                job.procs = [p for p in job.procs if p.poll() is None] + [proc]
             if job.cancel_requested:
                 _kill_tree(proc)
 
         try:
             # Claude's tool calls say nothing about how much is left (it may check its frames 3 times or 8), so
             # the ETA counts down from the learnt visuals time instead of treating them as progress
-            index = visuals.build(job.dir, plan, job.form, job.title, on_log=log, on_progress=lambda f: None,
-                                  register=register)
+            res = visuals.build(job.dir, plan, job.form, job.title, on_log=log, on_progress=lambda f: None,
+                                register=register, cancelled=lambda: job.cancel_requested)
         except visuals.VisualsError as e:
             job.check()
             job.say(f"AI visuals failed, using the {job.form['style']} style instead: {e}")
             return
+        finally:
+            job.procs = []
         job.check()
-        plan["visuals"] = str(index)
+        pages = res["pages"]
+        plan["visuals"] = pages[0]["index"]
+        plan["pages"] = pages
         (job.dir / "plan.json").write_text(json.dumps(plan, ensure_ascii=False, indent=1), encoding="utf-8")
-        if time.time() - t0 > 20:  # not a cache hit
-            self.rates.learn_visuals(sentences, time.time() - t0)
+        for ch in res["chapters"]:  # each chapter's own time, as it ran beside the others
+            if not ch["cached"] and not ch["fallback"] and ch["seconds"] > 20:
+                self.rates.learn_visuals(ch["sentences"], ch["seconds"])
+        fell = sum(ch["fallback"] for ch in res["chapters"])
+        if fell:
+            job.say(f"{fell} of {len(pages)} chapters show headings only (Claude could not draw them)")
         job.live.set_estimate("render", self.rates.render_seconds("html", job.width, job.height, job.form["fps"],
                                                                   plan["duration"], gpu=job.encoder == "h264_nvenc"))
 

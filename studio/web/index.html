@@ -491,6 +491,19 @@
           </select>
         </div>
       </div>
+      <div class="field">
+        <label for="sPar">Claude agents at once <span class="opt">AI scenes</span></label>
+        <select id="sPar">
+          <option value="1">1: one agent draws the whole video</option>
+          <option value="2">2</option>
+          <option value="4">4</option>
+          <option value="6">6 (recommended)</option>
+          <option value="8">8</option>
+          <option value="10">10</option>
+          <option value="12">12</option>
+        </select>
+        <p class="hint">Longer videos are cut into chapters that several Claude agents draw at the same time. More agents finish sooner but use your Claude plan faster.</p>
+      </div>
       <div class="row-2">
         <div class="field">
           <label for="sFf">FFmpeg</label>

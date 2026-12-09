@@ -195,7 +195,7 @@ function renderRatios() {
   }
 }
 const VIS_HINT = {
-  ai: "Claude on this PC draws the explanation: a presenter and board for maths, the building or place for history, timed to every sentence. Adds a few minutes.",
+  ai: "Claude on this PC draws the explanation: a presenter and board for maths, the building or place for history, timed to every sentence. Longer videos are split into chapters drawn by several Claude agents at once (Settings). Adds a few minutes.",
   style: "Animated captions only, in the style below. Fastest.",
 };
 function renderVisuals() {
@@ -423,6 +423,9 @@ async function runEstimate() {
     $("#estStages").replaceChildren(...items);
     if (e.cached_scenes > 0) {
       $("#estStages").append(el("li", { class: "est-cached", style: { gridColumn: "1 / -1" }, text: `${e.cached_scenes} of ${e.scenes} scene${e.scenes === 1 ? "" : "s"} already voiced: reused from the cache` }));
+    }
+    if (st.visuals > 0 && e.chapters > 1) {
+      $("#estStages").append(el("li", { class: "est-cached", style: { gridColumn: "1 / -1" }, text: `Visuals in ${e.chapters} chapters, ${e.agents} Claude agents drawing at the same time` }));
     }
   } catch (err) {
     if (seq === estSeq) $("#estText").textContent = "Couldn't estimate: " + err.message;
@@ -674,6 +677,9 @@ function openSettings(focusId) {
   $("#sFf").value = st.ffmpeg || "";
   $("#sClaude").value = st.claude || "";
   $("#sModel").value = st.claude_model || "";
+  const par = String(st.claude_parallel || 6);
+  if (!$(`#sPar option[value="${par}"]`)) $("#sPar").append(new Option(par, par));
+  $("#sPar").value = par;
   $("#sEnc").value = st.encoder || "auto";
   $("#sEnc").querySelector('option[value="h264_nvenc"]').disabled = !S.state.nvenc;
   $$(".browse").forEach(b => { b.hidden = !S.state.windowed; });
@@ -691,6 +697,7 @@ async function saveSettings() {
   if ($("#sFf").value.trim() !== (st.ffmpeg || "")) changes.ffmpeg = $("#sFf").value.trim();
   if ($("#sClaude").value.trim() !== (st.claude || "")) changes.claude = $("#sClaude").value.trim();
   if ($("#sModel").value !== (st.claude_model || "")) changes.claude_model = $("#sModel").value;
+  if (Number($("#sPar").value) !== (st.claude_parallel || 6)) changes.claude_parallel = Number($("#sPar").value);
   if ($("#sEnc").value !== (st.encoder || "auto")) changes.encoder = $("#sEnc").value;
   if (!Object.keys(changes).length) { $("#settings").close(); return; }
   const btn = $("#settingsSave");

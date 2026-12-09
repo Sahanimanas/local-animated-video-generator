@@ -24,10 +24,20 @@ DEFAULTS = {
     "claude": "",          # the claude CLI for AI scenes ("" = found on PATH / winget)
     "claude_model": "",    # "" = Claude Code's default; opus | sonnet
     "claude_config_dir": "",  # CLAUDE_CONFIG_DIR for that CLI ("" = its default)
+    "claude_parallel": 6,  # AI scenes: Claude agents drawing chapters at the same time (1-12)
     "last": {},            # the form as it was last used
 }
 
 _lock = threading.Lock()
+
+
+def claude_parallel(data: dict | None = None) -> int:
+    """How many Claude agents draw AI-scene chapters at once."""
+    data = data if data is not None else load()
+    try:
+        return max(1, min(12, int(data.get("claude_parallel") or 6)))
+    except (TypeError, ValueError):
+        return 6
 
 
 def load() -> dict:
