@@ -836,6 +836,54 @@ async function boot() {
     if (running) showJob(running);
   } catch (e) { /* ignore */ }
   loadLibrary();
+  watchRemote();
+}
+
+// ---------------------------------------------------------------- scripts sent from outside
+// `python -m studio.send script.txt` hands a script to the open window; it is put into the form for you to
+// see, then generated exactly as if Generate had been pressed.
+function applyForm(f) {
+  S.form = { ...S.form, ...f };
+  if (f.engine && f.voice) S.voiceByEngine[f.engine] = f.voice;
+  $("#script").value = S.form.script || "";
+  $("#name").value = S.form.name || "";
+  $("#handle").value = S.form.handle || "";
+  $("#pace").value = S.form.pace;
+  $("#paceOut").textContent = Number(S.form.pace).toFixed(2) + "×";
+  if (S.state.fonts.includes(S.form.font)) $("#font").value = S.form.font;
+  renderRatios();
+  renderSeg("quality", [720, 1080], "quality", v => `${v}p`);
+  renderSeg("fps", [24, 30, 60], "fps", v => `${v}`);
+  renderEngines();
+  renderVoicePanel();
+  if (f.voice && $("#voice")) { $("#voice").value = f.voice; S.form.voice = f.voice; }
+  if (f.language && $("#language")) $("#language").value = f.language;
+  renderPalettes();
+  renderStyles();
+  updateCounters();
+  updateSize();
+  runEstimate();
+}
+function watchRemote() {
+  const tick = async () => {
+    try {
+      const busy = S.job && ["queued", "running"].includes(S.job.status);
+      if (!busy) {
+        const { form } = await api("/api/remote");
+        if (form) {
+          if (S.job) hideJob();
+          window.scrollTo({ top: 0 });
+          applyForm(form);
+          const ta = $("#script");
+          ta.classList.add("flash");
+          toast("A script was sent to Video Studio. Starting it in 3 seconds…", "ok");
+          setTimeout(() => { ta.classList.remove("flash"); generate(); }, 3000);
+        }
+      }
+    } catch (e) { /* the server may be busy; try again */ }
+    setTimeout(tick, 1500);
+  };
+  setTimeout(tick, 1500);
 }
 
 document.addEventListener("DOMContentLoaded", boot);

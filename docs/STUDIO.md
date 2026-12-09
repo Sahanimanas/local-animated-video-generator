@@ -10,6 +10,10 @@ The shortcut is made by `scripts\install-shortcut.ps1` (add `-StartMenu` for a S
 is drawn by `scripts\make_icon.py` into `studiossets\`. It is a Windows desktop app running from this
 folder's `.venv-app` (PySide6), not a separate installed .exe: keep the folder where it is.
 
+To hand a script file to the open window (it fills the form, then generates it in view):
+
+    .venv-app\Scripts\python -m studio.send script.txt [--ratio 9:16 --engine sarvam --voice ... --style kinetic]
+
 ## Writing the script
 
 Plain text, no JSON:

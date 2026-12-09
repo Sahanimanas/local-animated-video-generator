@@ -365,6 +365,7 @@ output { font-variant-numeric: tabular-nums; color: var(--primary); font-weight:
 
 /* ---------------------------------------------------------------- generate */
 .generate-card { display: flex; flex-direction: column; gap: 14px; }
+#script.flash { outline: 3px solid var(--primary); outline-offset: 2px; transition: outline-color 600ms var(--ease); }
 /* the options column is long: keep Generate and its estimate in view while scrolling it */
 .col-right .generate-card {
   position: sticky; bottom: 12px; z-index: 5; background: var(--surface);

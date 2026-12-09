@@ -54,6 +54,7 @@ class State:
     windowed = False
     _nvenc: bool | None = None
     _ids: dict[str, str] = {}  # job id -> folder, for /media
+    remote: dict | None = None  # a form sent by `python -m studio.send`, for the open window to run
 
 
 def _nvenc() -> bool:
@@ -244,6 +245,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(job_snapshot(job)) if job else self._json({"error": "No such job."}, 404)
             if path == "/api/library":
                 return self._json({"items": library()})
+            if path == "/api/remote":  # the window asks: was a script sent to me? (taken once)
+                form, State.remote = State.remote, None
+                return self._json({"form": form})
             if path.startswith("/media/preview/"):
                 name = Path(path).name
                 return self._file(PREVIEWS / name, "audio/wav")
@@ -292,6 +296,12 @@ class Handler(BaseHTTPRequestHandler):
                 if not State.picker:
                     return self._json({"path": None})
                 return self._json({"path": State.picker(str(body.get("title") or "Choose a folder"))})
+            if path == "/api/remote":  # python -m studio.send: hand a script to the open window
+                form = jb.clean_form(body)
+                if not form["script"].strip():
+                    raise ValueError("The script is empty.")
+                State.remote = form
+                return self._json({"ok": True})
             if path == "/api/voice-preview":
                 return self._json({"url": voice_preview(body)})
             return self._json({"error": "not found"}, 404)

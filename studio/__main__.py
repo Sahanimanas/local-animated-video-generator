@@ -7,6 +7,8 @@
 from __future__ import annotations
 
 import argparse
+import json
+import os
 import sys
 import threading
 import time
@@ -64,6 +66,11 @@ def run_window(port: int) -> int:
 
     srv = server.start(port)
     server.State.windowed = True
+    from . import settings
+
+    settings.HOME.mkdir(parents=True, exist_ok=True)
+    window_file = settings.HOME / "window.json"  # where `python -m studio.send` finds the open window
+    window_file.write_text(json.dumps({"port": srv.server_port, "pid": os.getpid()}), encoding="utf-8")
 
     class Bridge(QObject):
         ask = Signal(str)
@@ -118,6 +125,7 @@ def run_window(port: int) -> int:
     win.setMinimumSize(960, 640)
     win.show()
     code = app.exec()
+    window_file.unlink(missing_ok=True)
     srv.shutdown()
     return code
 
