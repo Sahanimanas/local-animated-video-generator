@@ -2,8 +2,13 @@
 
 A plain script in, a narrated, animated video out, in the aspect ratio you choose.
 
-    run.bat                 the app window
-    run.bat --browser       the same UI in your browser (http://127.0.0.1:<port>/)
+    Desktop shortcut "Video Studio"   the app window (one at a time: opening it again brings it forward)
+    run.bat                           the same, from the project folder
+    run.bat --browser                 the same UI in your browser (http://127.0.0.1:<port>/)
+
+The shortcut is made by `scripts\install-shortcut.ps1` (add `-StartMenu` for a Start menu entry too); the icon
+is drawn by `scripts\make_icon.py` into `studiossets\`. It is a Windows desktop app running from this
+folder's `.venv-app` (PySide6), not a separate installed .exe: keep the folder where it is.
 
 ## Writing the script
 

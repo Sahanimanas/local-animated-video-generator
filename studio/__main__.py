@@ -12,7 +12,11 @@ import threading
 import time
 import webbrowser
 
+from pathlib import Path
+
 from . import APP_NAME, server
+
+ICON = Path(__file__).resolve().parent / "assets" / "icon.ico"
 
 
 def run_browser(port: int) -> int:
@@ -35,8 +39,29 @@ def run_window(port: int) -> int:
     from PySide6.QtWebEngineWidgets import QWebEngineView
     from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow
 
+    if sys.platform == "win32":  # its own taskbar button and icon, not python's
+        import ctypes
+
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Brainwave.VideoStudio")
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
+    app.setWindowIcon(QIcon(str(ICON)))
+
+    # one window at a time (one job queue, one GPU): a second start brings the open window to the front
+    from PySide6.QtNetwork import QLocalServer, QLocalSocket
+
+    key = "BrainwaveVideoStudio"
+    probe = QLocalSocket()
+    probe.connectToServer(key)
+    if probe.waitForConnected(400):
+        probe.write(b"show")
+        probe.waitForBytesWritten(400)
+        probe.disconnectFromServer()
+        return 0
+    QLocalServer.removeServer(key)  # a stale name left by a crash
+    single = QLocalServer()
+    single.listen(key)
+
     srv = server.start(port)
     server.State.windowed = True
 
@@ -72,13 +97,23 @@ def run_window(port: int) -> int:
 
     win = QMainWindow()
     win.setWindowTitle(APP_NAME)
-    win.setWindowIcon(QIcon.fromTheme("video-x-generic"))
+    win.setWindowIcon(QIcon(str(ICON)))
     view = QWebEngineView()
     page = Page(view)
     page.setBackgroundColor(QColor("#0F1020" if app.styleHints().colorScheme().name == "Dark" else "#F5F3FF"))
     view.setPage(page)
     view.setUrl(QUrl(f"http://127.0.0.1:{srv.server_port}/"))
     win.setCentralWidget(view)
+    def bring_to_front() -> None:
+        conn = single.nextPendingConnection()
+        if conn:
+            conn.close()
+        if win.isMinimized():
+            win.showNormal()
+        win.raise_()
+        win.activateWindow()
+
+    single.newConnection.connect(bring_to_front)
     win.resize(1440, 940)
     win.setMinimumSize(960, 640)
     win.show()
