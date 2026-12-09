@@ -1,10 +1,10 @@
 <#
 .SYNOPSIS
-  Set up the Animated Video Generator: the app's own light Python (PySide6) and the engine's heavy one
+  Set up Video Studio: the app's own light Python (PySide6, also the renderer) and the engine's heavy one
   (Manim, Kokoro, torch on the CPU).
 
 .DESCRIPTION
-  .venv-app     PySide6 only: the window you click around in.
+  .venv-app     PySide6 only: the window, the job queue and the frame renderer.
   .venv-engine  torch (CPU build), manim, kokoro, soundfile: narrates and renders. About 1 GB.
 
   Already have a Python with manim and kokoro? Point the app at it instead of building .venv-engine:
@@ -100,4 +100,4 @@ if ($DownloadModel -and $EnginePython) {
 }
 
 Step "Done"
-Write-Host "Start the app with run.bat (or: powershell -File start.ps1). Its Doctor page checks the engine."
+Write-Host "Start Video Studio with run.bat (or: powershell -File start.ps1). Local voices also need the speech engine (Settings in the app)."

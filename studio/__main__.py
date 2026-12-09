@@ -1,0 +1,99 @@
+"""Start Video Studio.
+
+    .venv-app\\Scripts\\pythonw -m studio             the desktop window (the web UI inside QtWebEngine)
+    .venv-app\\Scripts\\python  -m studio --browser   the same UI in your browser (keeps running until Ctrl+C)
+    ... --port 8765                                   a fixed port (default: a free one)
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+import threading
+import time
+import webbrowser
+
+from . import APP_NAME, server
+
+
+def run_browser(port: int) -> int:
+    srv = server.start(port)
+    url = f"http://127.0.0.1:{srv.server_port}/"
+    print(f"{APP_NAME} is running at {url}  (Ctrl+C to stop)", flush=True)
+    webbrowser.open(url)
+    try:
+        while True:
+            time.sleep(1)
+    except KeyboardInterrupt:
+        srv.shutdown()
+    return 0
+
+
+def run_window(port: int) -> int:
+    from PySide6.QtCore import QObject, QUrl, Signal, Slot
+    from PySide6.QtGui import QColor, QIcon
+    from PySide6.QtWebEngineCore import QWebEnginePage
+    from PySide6.QtWebEngineWidgets import QWebEngineView
+    from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow
+
+    app = QApplication(sys.argv)
+    app.setApplicationName(APP_NAME)
+    srv = server.start(port)
+    server.State.windowed = True
+
+    class Bridge(QObject):
+        ask = Signal(str)
+
+        def __init__(self):
+            super().__init__()
+            self.answer: str | None = None
+            self.ready = threading.Event()
+            self.ask.connect(self.pick)
+
+        @Slot(str)
+        def pick(self, title: str) -> None:
+            self.answer = QFileDialog.getExistingDirectory(win, title) or None
+            self.ready.set()
+
+        def picker(self, title: str):  # called on the HTTP thread; the dialog runs on the GUI thread
+            self.ready.clear()
+            self.ask.emit(title)
+            self.ready.wait(600)
+            return self.answer
+
+    class Page(QWebEnginePage):
+        def acceptNavigationRequest(self, url, nav_type, is_main_frame):
+            if url.host() not in ("127.0.0.1", "localhost") and url.scheme() in ("http", "https"):
+                webbrowser.open(url.toString())  # links to the web open in the browser, not in the app
+                return False
+            return super().acceptNavigationRequest(url, nav_type, is_main_frame)
+
+    bridge = Bridge()
+    server.State.picker = bridge.picker
+
+    win = QMainWindow()
+    win.setWindowTitle(APP_NAME)
+    win.setWindowIcon(QIcon.fromTheme("video-x-generic"))
+    view = QWebEngineView()
+    page = Page(view)
+    page.setBackgroundColor(QColor("#0F1020" if app.styleHints().colorScheme().name == "Dark" else "#F5F3FF"))
+    view.setPage(page)
+    view.setUrl(QUrl(f"http://127.0.0.1:{srv.server_port}/"))
+    win.setCentralWidget(view)
+    win.resize(1440, 940)
+    win.setMinimumSize(960, 640)
+    win.show()
+    code = app.exec()
+    srv.shutdown()
+    return code
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(prog="studio", description=f"{APP_NAME}: plain script to narrated video")
+    ap.add_argument("--browser", action="store_true", help="open the UI in the browser instead of a window")
+    ap.add_argument("--port", type=int, default=0)
+    a = ap.parse_args()
+    return run_browser(a.port) if a.browser else run_window(a.port)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

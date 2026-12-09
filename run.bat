@@ -1,5 +1,6 @@
 @echo off
-rem Start the Animated Video Generator (no console window). Run setup.ps1 once first.
+rem Start Video Studio (no console window). Run setup.ps1 once first.
+rem   run.bat --browser   opens the same UI in your browser instead of a window
 setlocal
 cd /d "%~dp0"
 if not exist ".venv-app\Scripts\pythonw.exe" (
@@ -7,4 +8,8 @@ if not exist ".venv-app\Scripts\pythonw.exe" (
   pause
   exit /b 1
 )
-start "" ".venv-app\Scripts\pythonw.exe" -m app %*
+if /i "%~1"=="--browser" (
+  ".venv-app\Scripts\python.exe" -m studio --browser
+) else (
+  start "" ".venv-app\Scripts\pythonw.exe" -m studio %*
+)

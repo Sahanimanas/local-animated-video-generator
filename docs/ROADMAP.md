@@ -94,7 +94,7 @@ Hardware constraints the design has to respect:
 | Kokoro TTS, `durations.json` + `cues.json` (sentence starts) | `engine/tts_kokoro.py` | Unchanged; becomes the input to the timeline |
 | Explainer engine: pieces, layouts, sentence-timed `at` | `engine/explainer.py`, `characters.py`, `look.py` | Unchanged (the sync rule: never edit `engine/`); new pieces are added in a `runner/` subclass |
 | Project-folder scene | `runner/app_scene.py` `AppExplainer` | Base for a span renderer (a subset of segments, captions off in documentary mode) |
-| Jobs as QProcess, cancel kills the whole process tree | `app/ui/jobs.py` `EngineJob`, `Generator` | Runs the new pipeline CLI the same way |
+| Jobs as QProcess, cancel kills the whole process tree | `studio/jobs.py` (the old `app/ui/jobs.py` was removed with the old editor, 2026-12-09) | Runs the new pipeline CLI the same way |
 | Progress markers `LAVG-*`, failure explanations | `app/core/progress.py` | New markers: `LAVG-STAGE`, `LAVG-CLIP`, `LAVG-FRAME` |
 | Setup check | `runner/doctor_check.py` | Adds checks for Blender, FFmpeg, ComfyUI and the GPU |
 | Tests: unit, off-screen e2e | `tests/test_core.py`, `tests/e2e.py` | Same pattern for the documentary pipeline |

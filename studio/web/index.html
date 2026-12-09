@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video Studio</title>
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="/static/app.css">
+<script>
+  // apply the saved theme before first paint (no flash)
+  (function () {
+    var pref = "system";
+    try { pref = localStorage.getItem("vs-theme") || "system"; } catch (e) {}
+    var dark = pref === "dark" || (pref === "system" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
+    document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+    document.documentElement.setAttribute("data-theme-pref", pref);
+  })();
+</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-film" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="2.5"/><path d="M7 2v20M17 2v20M2 12h20M2 7h5M2 17h5M17 17h5M17 7h5"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0l1.58 6.14a2 2 0 0 0 1.44 1.44l6.14 1.58a.5.5 0 0 1 0 .96l-6.14 1.58a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z"/><path d="M20 3v4M22 5h-4"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></symbol>
+    <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61M2 2l20 20"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/></symbol>
+  </defs>
+</svg>
+
+<a class="skip" href="#script">Skip to the script</a>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true"><svg class="ic"><use href="#i-film"/></svg></span>
+    <div class="brand-text">
+      <span class="brand-name">Video Studio</span>
+      <span class="brand-sub">Plain script → narrated, animated video</span>
+    </div>
+  </div>
+  <div class="topbar-actions">
+    <span class="sys-status" id="sysStatus" hidden></span>
+    <button class="btn btn-ghost" id="themeBtn" type="button" aria-label="Theme: system">
+      <svg class="ic" id="themeIcon"><use href="#i-monitor"/></svg><span id="themeLabel">System</span>
+    </button>
+    <button class="btn btn-ghost" id="settingsBtn" type="button">
+      <svg class="ic"><use href="#i-settings"/></svg><span>Settings</span>
+    </button>
+  </div>
+</header>
+
+<main class="layout">
+  <!-- LEFT: script -->
+  <section class="col col-left">
+    <div class="card script-card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title"><svg class="ic"><use href="#i-file"/></svg>Script</h2>
+          <p class="card-sub">Write what the voice should say. The video is drawn from it.</p>
+        </div>
+        <button class="btn btn-soft btn-sm" id="exampleBtn" type="button"><svg class="ic"><use href="#i-sparkles"/></svg>Insert example</button>
+      </div>
+      <label class="sr-only" for="script">Script</label>
+      <textarea id="script" class="script" spellcheck="false"
+        placeholder="# How solar panels make electricity&#10;&#10;## Sunlight&#10;Sunlight is made of tiny packets of energy called photons…&#10;&#10;A blank line starts a new scene."></textarea>
+      <p class="help">
+        <code>#&nbsp;Title</code> on the first line &middot; <code>##&nbsp;Heading</code> before a scene &middot; a blank line = new scene
+      </p>
+      <dl class="counters" aria-live="polite">
+        <div><dt>Scenes</dt><dd id="cScenes">0</dd></div>
+        <div><dt>Words</dt><dd id="cWords">0</dd></div>
+        <div><dt>Characters</dt><dd id="cChars">0</dd></div>
+        <div><dt>Audio</dt><dd id="cAudio">—</dd></div>
+      </dl>
+      <div class="row-2">
+        <div class="field">
+          <label for="name">Video name <span class="opt">optional</span></label>
+          <input id="name" type="text" maxlength="80" placeholder="Uses the # title if empty">
+        </div>
+        <div class="field">
+          <label for="handle">Handle / watermark <span class="opt">optional</span></label>
+          <input id="handle" type="text" maxlength="60" placeholder="@explainyy__">
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- RIGHT: options -->
+  <section class="col col-right">
+    <div class="card">
+      <h2 class="card-title"><svg class="ic"><use href="#i-monitor"/></svg>Format</h2>
+      <fieldset class="ratios" id="ratios">
+        <legend class="sr-only">Aspect ratio</legend>
+      </fieldset>
+      <div class="row-2 seg-row">
+        <div class="field">
+          <span class="label" id="qLabel">Quality</span>
+          <div class="seg" role="radiogroup" aria-labelledby="qLabel" id="quality"></div>
+        </div>
+        <div class="field">
+          <span class="label" id="fLabel">Frame rate</span>
+          <div class="seg" role="radiogroup" aria-labelledby="fLabel" id="fps"></div>
+        </div>
+      </div>
+      <p class="muted small" id="sizeOut"></p>
+    </div>
+
+    <div class="card">
+      <h2 class="card-title"><svg class="ic"><use href="#i-volume"/></svg>Voice</h2>
+      <div class="tabs" role="tablist" aria-label="Voice engine" id="engineTabs"></div>
+      <p class="note" id="engineNote"></p>
+      <div class="callout callout-warn" id="keyWarn" hidden>
+        <svg class="ic"><use href="#i-key"/></svg>
+        <span>Sarvam needs an API key.</span>
+        <button class="btn btn-amber btn-sm" type="button" id="keyWarnBtn">Add key</button>
+      </div>
+      <div class="callout callout-warn" id="engineWarn" hidden>
+        <svg class="ic"><use href="#i-alert"/></svg><span id="engineWarnText"></span>
+      </div>
+      <div class="row-2" id="sarvamRow">
+        <div class="field">
+          <label for="model">Model</label>
+          <select id="model"></select>
+        </div>
+        <div class="field">
+          <label for="language">Language</label>
+          <select id="language"></select>
+        </div>
+      </div>
+      <div class="field" id="filterField">
+        <label for="voiceFilter">Find a voice</label>
+        <div class="input-icon">
+          <svg class="ic"><use href="#i-search"/></svg>
+          <input id="voiceFilter" type="search" placeholder="e.g. edtech, ritu, narration">
+        </div>
+      </div>
+      <div class="field">
+        <label for="voice">Voice</label>
+        <select id="voice"></select>
+      </div>
+      <div class="field">
+        <label for="pace">Pace <output id="paceOut" for="pace">1.00×</output></label>
+        <input id="pace" type="range" min="0.5" max="2" step="0.05" value="1">
+        <p class="muted small" id="paceNote" hidden>Parler sets its pace from the voice description; this slider is ignored.</p>
+      </div>
+      <div class="preview-row">
+        <button class="btn btn-pink" type="button" id="previewBtn"><svg class="ic"><use href="#i-play"/></svg><span>Preview voice</span></button>
+        <span class="muted small" id="previewStatus" aria-live="polite"></span>
+      </div>
+      <audio id="previewAudio" hidden></audio>
+    </div>
+
+    <div class="card">
+      <h2 class="card-title"><svg class="ic"><use href="#i-sparkles"/></svg>Style</h2>
+      <fieldset class="styles" id="styles"><legend class="sr-only">Visual style</legend></fieldset>
+      <div class="field">
+        <span class="label" id="palLabel">Colours <span class="muted" id="palName"></span></span>
+        <div class="swatches" role="radiogroup" aria-labelledby="palLabel" id="palettes"></div>
+      </div>
+      <div class="field">
+        <label for="font">Font</label>
+        <select id="font"></select>
+      </div>
+    </div>
+
+    <div class="card generate-card">
+      <button class="btn btn-primary btn-xl" type="button" id="generateBtn">
+        <svg class="ic"><use href="#i-film"/></svg><span>Generate video</span>
+      </button>
+      <div class="estimate" id="estimate" aria-live="polite">
+        <p class="est-main"><svg class="ic"><use href="#i-clock"/></svg><span id="estText">Write a script to see the estimated time</span></p>
+        <ul class="est-stages" id="estStages"></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- JOB -->
+  <section class="card job" id="job" hidden aria-live="polite">
+    <div class="job-head">
+      <div class="job-title-wrap">
+        <h2 class="job-title" id="jobName">—</h2>
+        <span class="pill" id="jobStatus">Queued</span>
+        <span class="muted small" id="jobQueue"></span>
+      </div>
+      <div class="job-actions" id="jobActions"></div>
+    </div>
+    <div class="job-body" id="jobRunning">
+      <p class="eta" id="jobEta"><span class="eta-main">Starting…</span></p>
+      <div class="bar bar-lg" role="progressbar" aria-label="Overall progress" aria-valuemin="0" aria-valuemax="100" id="jobBar"><span></span></div>
+      <ol class="stepper" id="jobSteps"></ol>
+      <p class="detail" id="jobDetail"></p>
+    </div>
+    <div class="job-done" id="jobDone" hidden>
+      <div class="thumb-big" id="jobThumb"></div>
+      <div class="done-info">
+        <p class="done-title"><svg class="ic ok"><use href="#i-check"/></svg>Your video is ready</p>
+        <p class="muted" id="doneMeta"></p>
+        <div class="btn-row">
+          <button class="btn btn-emerald" type="button" id="playBtn"><svg class="ic"><use href="#i-play"/></svg>Play video</button>
+          <button class="btn btn-sky" type="button" id="revealBtn"><svg class="ic"><use href="#i-folder"/></svg>Show in folder</button>
+          <button class="btn btn-soft" type="button" id="anotherBtn"><svg class="ic"><use href="#i-plus"/></svg>Make another</button>
+        </div>
+      </div>
+    </div>
+    <div class="callout callout-error" id="jobError" hidden><svg class="ic"><use href="#i-alert"/></svg><span id="jobErrorText"></span></div>
+    <details class="log" id="jobLogWrap">
+      <summary><svg class="ic chev"><use href="#i-chevron"/></svg>Log</summary>
+      <pre id="jobLog" tabindex="0"></pre>
+    </details>
+  </section>
+
+  <!-- LIBRARY -->
+  <section class="library" aria-labelledby="libTitle">
+    <div class="lib-head">
+      <h2 id="libTitle">Your videos</h2>
+      <span class="muted small" id="libCount"></span>
+    </div>
+    <div class="lib-grid" id="library"></div>
+    <p class="empty" id="libEmpty" hidden>No videos yet. Write a script, pick a voice and press <strong>Generate video</strong>. Finished videos show up here.</p>
+  </section>
+</main>
+
+<!-- SETTINGS -->
+<dialog id="settings" aria-labelledby="setTitle">
+  <form method="dialog" id="settingsForm">
+    <div class="dlg-head">
+      <h2 id="setTitle">Settings</h2>
+      <button class="btn btn-icon btn-ghost" value="cancel" type="submit" aria-label="Close settings"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="dlg-body">
+      <div class="field">
+        <label for="sKey">Sarvam API key</label>
+        <div class="input-group">
+          <input id="sKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key">
+          <button class="btn btn-soft btn-icon" type="button" id="sKeyShow" aria-label="Show the key"><svg class="ic"><use href="#i-eye"/></svg></button>
+          <button class="btn btn-violet" type="button" id="sKeyTest">Test key</button>
+        </div>
+        <p class="muted small" id="sKeyInfo">Saved on this PC only (outside the project folder).</p>
+      </div>
+      <div class="field">
+        <label for="sOut">Output folder</label>
+        <div class="input-group">
+          <input id="sOut" type="text" spellcheck="false">
+          <button class="btn btn-soft browse" type="button" data-target="sOut" data-title="Choose the output folder"><svg class="ic"><use href="#i-folder"/></svg>Browse…</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="sSe">Speech engine folder <span class="opt">local voices</span></label>
+        <div class="input-group">
+          <input id="sSe" type="text" spellcheck="false">
+          <button class="btn btn-soft browse" type="button" data-target="sSe" data-title="Choose the speech_engine folder"><svg class="ic"><use href="#i-folder"/></svg>Browse…</button>
+        </div>
+      </div>
+      <div class="row-2">
+        <div class="field">
+          <label for="sFf">FFmpeg</label>
+          <input id="sFf" type="text" spellcheck="false" placeholder="auto">
+        </div>
+        <div class="field">
+          <label for="sEnc">Video encoder</label>
+          <select id="sEnc">
+            <option value="libx264">CPU (x264)</option>
+            <option value="h264_nvenc">NVIDIA GPU (NVENC)</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <div class="dlg-foot">
+      <button class="btn btn-ghost" value="cancel" type="submit">Cancel</button>
+      <button class="btn btn-primary" type="button" id="settingsSave"><svg class="ic"><use href="#i-check"/></svg>Save</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toasts" id="toasts" aria-live="polite" role="status"></div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
