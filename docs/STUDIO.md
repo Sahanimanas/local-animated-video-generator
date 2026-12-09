@@ -68,6 +68,30 @@ with its measured pace, and once the voice is done the render estimate is recomp
 length. Each finished job updates the rates in `%LOCALAPPDATA%\VideoStudio\stats.json`, so estimates get
 closer to this PC with use. Jobs run one at a time; more wait in a queue.
 
+## CPU and GPU (GTX 1650, 4 GB)
+
+| Stage | Runs on | Why |
+|---|---|---|
+| Indic Parler-TTS | **NVIDIA GPU** (CUDA, fp16) | the only voice model that gains from it; it fills 3.2–3.5 GB of the 4 GB |
+| Whisper take check (Parler) | CPU (int8) | no VRAM left beside Parler |
+| Kokoro, Indic-TTS | CPU | small models, ~0.4–0.5× real time on the CPU; most of their time is loading |
+| Painting frames (QPainter) | CPU, **in parallel** | 4 painter processes on NVENC, 3 on x264 (`studio/render/__main__.py`) |
+| Encoding | **NVENC on the NVIDIA GPU** (Settings > Video encoder: Auto), x264 if NVENC fails | |
+
+Measured 2026-12-09, a 39 s kinetic 1080×1920 video (1,173 frames):
+
+| Painters | x264 (CPU) | NVENC (GPU) |
+|---|---|---|
+| 1 | 18.8 s | 18.5 s |
+| 3 | 13.6 s | 11.8 s |
+| 4 | 13.7 s | **10.5 s** |
+
+As found earlier for the reel pipeline (Remotion: NVENC saved 0.5 s of a 1.75 s encode, `--gl=angle` used
+the AMD iGPU, not the NVIDIA card), the GPU alone barely helps a 2D render: painting frames is the cost, and
+spreading it over cores is what pays. NVENC then helps because it frees those cores for painting. NVENC files
+are ~45% larger at the same look (fine for reels). Putting Kokoro or Indic-TTS on CUDA would need a ~2.5 GB
+CUDA build of torch in their venvs for little gain; not done.
+
 ## Output
 
 Each video gets a folder under the output folder (default `Documents\Video Studio`):

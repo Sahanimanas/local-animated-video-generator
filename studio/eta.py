@@ -22,8 +22,10 @@ DEFAULT_RATES = {
         "parler": {"per_char": 0.70, "fixed": 50.0, "per_scene": 5.0, "cps": 12.0},  # GTX 1650: ~40 s a take, up to 4 takes
         "indictts": {"per_char": 0.05, "fixed": 20.0, "per_scene": 0.5, "cps": 13.0},
     },
-    # seconds per frame per megapixel (Qt painting + x264 veryfast); 1080x1920 at ~43 fps measured
-    "render": {"kinetic": 0.0115, "slides": 0.008, "minimal": 0.007},
+    # seconds per frame per megapixel, painters in parallel; 1173 frames of kinetic 1080x1920 took 13.6 s with
+    # x264 (3 painters) and 10.5 s with NVENC (4 painters); "<style>@gpu" is the NVENC rate
+    "render": {"kinetic": 0.0056, "slides": 0.0040, "minimal": 0.0035,
+               "kinetic@gpu": 0.0043, "slides@gpu": 0.0031, "minimal@gpu": 0.0027},
     "render_fixed": 1.5,
     "timing": {"per_scene": 0.35, "fixed": 0.8},
     "finish": 1.5,
@@ -66,20 +68,21 @@ class Rates:
         r = self.data["tts"][engine]
         return r["fixed"] + r["per_scene"] * scenes + r["per_char"] * chars
 
-    def render_seconds(self, style: str, width: int, height: int, fps: int, seconds: float) -> float:
+    def render_seconds(self, style: str, width: int, height: int, fps: int, seconds: float, gpu: bool = False) -> float:
         frames = math.ceil(seconds * fps)
-        return self.data["render_fixed"] + frames * self.data["render"].get(style, 0.01) * width * height / 1e6
+        rate = self.data["render"].get(style + "@gpu" if gpu else style) or self.data["render"].get(style, 0.01)
+        return self.data["render_fixed"] + frames * rate * width * height / 1e6
 
     def timing_seconds(self, scenes: int) -> float:
         return self.data["timing"]["fixed"] + self.data["timing"]["per_scene"] * scenes
 
     def plan(self, *, engine: str, chars: int, scenes: int, cached_chars: int, cached_scenes: int, pace: float,
-             title: bool, style: str, width: int, height: int, fps: int) -> dict:
+             title: bool, style: str, width: int, height: int, fps: int, gpu: bool = False) -> dict:
         audio = self.audio_seconds(engine, chars, scenes, pace, title)
         stages = {
             "voice": self.voice_seconds(engine, chars - cached_chars, scenes - cached_scenes),
             "timing": self.timing_seconds(scenes),
-            "render": self.render_seconds(style, width, height, fps, audio),
+            "render": self.render_seconds(style, width, height, fps, audio, gpu),
             "finish": self.data["finish"],
         }
         return {"audio_seconds": audio, "stages": stages, "total": sum(stages.values())}
@@ -100,12 +103,13 @@ class Rates:
         fixed = max(0.0, first_scene_seconds - r["per_scene"] - r["per_char"] * first_scene_chars)
         r["fixed"] = round(0.6 * r["fixed"] + 0.4 * fixed, 2)
 
-    def learn_render(self, style: str, width: int, height: int, frames: int, seconds: float):
+    def learn_render(self, style: str, width: int, height: int, frames: int, seconds: float, gpu: bool = False):
         if frames <= 0:
             return
+        key = style + "@gpu" if gpu else style
         per = max(0.0, seconds - self.data["render_fixed"]) / frames / (width * height / 1e6)
-        old = self.data["render"].get(style, per)
-        self.data["render"][style] = round(0.6 * old + 0.4 * per, 6)
+        old = self.data["render"].get(key, per)
+        self.data["render"][key] = round(0.6 * old + 0.4 * per, 6)
 
 
 class Live:

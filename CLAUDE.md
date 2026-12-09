@@ -17,7 +17,7 @@ Where the last session stopped (read it, then check `git status` and `git log`):
 
 | Folder | What |
 |---|---|
-| `studio/` | **Video Studio**: `script.py` (plain text -> scenes), `tts/` (Sarvam over stdlib HTTP; local engines as child processes), `audio.py` + `timeline.py` (caption timing from the voice), `eta.py` (estimates learnt in `%LOCALAPPDATA%\VideoStudio\stats.json`), `jobs.py` (queue), `render/` (QPainter frames piped to FFmpeg; styles kinetic, slides, minimal), `server.py` (127.0.0.1 JSON API), `web/` (the UI), `__main__.py` (window or `--browser`) |
+| `studio/` | **Video Studio**: `script.py` (plain text -> scenes), `tts/` (Sarvam over stdlib HTTP; local engines as child processes), `audio.py` + `timeline.py` (caption timing from the voice), `eta.py` (estimates learnt in `%LOCALAPPDATA%\VideoStudio\stats.json`), `jobs.py` (queue), `render/` (QPainter frames painted by parallel processes, NVENC/x264 segments joined, narration added; styles kinetic, slides, minimal; GPU use and timings in docs/STUDIO.md), `server.py` (127.0.0.1 JSON API), `web/` (the UI), `__main__.py` (window or `--browser`) |
 | `app/core/` | standard library only, used by the documentary pipeline: script model and validation, `sources.py`, narration bookkeeping, progress |
 | `runner/` | runs in the engine Python: `app_scene.py` (single-scene render), `doc_scene.py` (documentary spans), `narrate.py`, `doctor_check.py` |
 | `engine/` | the video engine, **copied unchanged** from `skolar-platform/design/ai-tutor/video` by `scripts/sync-engine.ps1`. Never edit it here: subclass or wrap it in `runner/` |

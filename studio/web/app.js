@@ -657,7 +657,7 @@ function openSettings(focusId) {
   $("#sOut").value = st.output_dir || "";
   $("#sSe").value = st.speech_engine_dir || "";
   $("#sFf").value = st.ffmpeg || "";
-  $("#sEnc").value = st.encoder || "libx264";
+  $("#sEnc").value = st.encoder || "auto";
   $("#sEnc").querySelector('option[value="h264_nvenc"]').disabled = !S.state.nvenc;
   $$(".browse").forEach(b => { b.hidden = !S.state.windowed; });
   const dlg = $("#settings");
@@ -672,7 +672,7 @@ async function saveSettings() {
   if ($("#sOut").value.trim() !== (st.output_dir || "")) changes.output_dir = $("#sOut").value.trim();
   if ($("#sSe").value.trim() !== (st.speech_engine_dir || "")) changes.speech_engine_dir = $("#sSe").value.trim();
   if ($("#sFf").value.trim() !== (st.ffmpeg || "")) changes.ffmpeg = $("#sFf").value.trim();
-  if ($("#sEnc").value !== (st.encoder || "libx264")) changes.encoder = $("#sEnc").value;
+  if ($("#sEnc").value !== (st.encoder || "auto")) changes.encoder = $("#sEnc").value;
   if (!Object.keys(changes).length) { $("#settings").close(); return; }
   const btn = $("#settingsSave");
   btn.disabled = true;

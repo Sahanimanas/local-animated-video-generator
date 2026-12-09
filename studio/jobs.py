@@ -92,6 +92,7 @@ class Job:
         self.cancel_requested = False
         self.video = ""
         self.duration = 0.0
+        self.encoder = ""
 
     # ------------------------------------------------------------------ status
     def say(self, text: str) -> None:
@@ -143,10 +144,11 @@ class Manager:
         s = sp.parse(form["script"])
         w, h = size_for(form["ratio"], form["quality"])
         cached = [sc for sc in s.scenes if (CACHE / f"{voice_key(form, sc.text)}.wav").exists()]
+        gpu = settings.encoder() == "h264_nvenc"
         plan = self.rates.plan(engine=form["engine"], chars=s.chars, scenes=len(s.scenes),
                                cached_chars=sum(sc.chars for sc in cached), cached_scenes=len(cached),
                                pace=form["pace"], title=bool(s.title), style=form["style"], width=w, height=h,
-                               fps=form["fps"])
+                               fps=form["fps"], gpu=gpu)
         plan.update(scenes=len(s.scenes), words=s.words, chars=s.chars, title=s.title, width=w, height=h,
                     cached_scenes=len(cached))
         return plan
@@ -358,7 +360,8 @@ class Manager:
         out = job.dir / f"{job.slug}-{f['ratio'].replace(':', 'x')}.mp4"
         plan.update(width=job.width, height=job.height, fps=f["fps"], style=f["style"], palette=f["palette"],
                     font=f["font"], title=job.title, handle=f["handle"], audio=str(track), output=str(out),
-                    encoder=data.get("encoder", "libx264"), ffmpeg=ff, log=str(job.dir / "job.log"))
+                    encoder=settings.encoder(data), ffmpeg=ff, log=str(job.dir / "job.log"))
+        job.encoder = plan["encoder"]
         (job.dir / "plan.json").write_text(json.dumps(plan, ensure_ascii=False, indent=1), encoding="utf-8")
         job.duration = seconds
         job.say(f"Narration {seconds:.1f} s; captions timed to {sum(len(s['sentences']) for s in plan['scenes'])} sentences")
@@ -366,7 +369,8 @@ class Manager:
         if stats and stats[1]:
             voiced = sum(durations[i] for i in range(len(wavs)))
             self.rates.learn_voice(f["engine"], stats[0], stats[1], stats[2], voiced * stats[0] / max(1, job.script.chars), f["pace"])
-        job.live.set_estimate("render", self.rates.render_seconds(f["style"], job.width, job.height, f["fps"], seconds))
+        job.live.set_estimate("render", self.rates.render_seconds(f["style"], job.width, job.height, f["fps"], seconds,
+                                                                  gpu=job.encoder == "h264_nvenc"))
         return plan
 
     def _render(self, job: Job, plan: dict, data: dict) -> None:
@@ -390,6 +394,10 @@ class Manager:
                 job.detail = f"Rendering frame {i} of {n}"
             elif line.startswith("@@ERROR"):
                 last_err.append(line[8:])
+            elif line.startswith("@@NOTE"):
+                job.say(line[7:])
+                if "x264" in line and "redoing" in line:
+                    job.encoder = "libx264"
             elif line and not line.startswith("@@"):
                 last_err = (last_err + [line])[-8:]
                 job.log.append(line)
@@ -397,7 +405,8 @@ class Manager:
         job.check()
         if code != 0:
             raise RuntimeError("Rendering failed:\n" + "\n".join(last_err[-6:]))
-        self.rates.learn_render(job.form["style"], job.width, job.height, frames, time.time() - t0)
+        self.rates.learn_render(job.form["style"], job.width, job.height, frames, time.time() - t0,
+                                gpu=job.encoder == "h264_nvenc")
         self.rates.save()
         job.video = plan["output"]
 

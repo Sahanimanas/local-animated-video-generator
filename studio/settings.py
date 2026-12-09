@@ -19,7 +19,7 @@ DEFAULTS = {
     # local voices: the speech engine (prep, QC, loudness; Kokoro, Parler, Indic-TTS) from the reel pipeline
     "speech_engine_dir": str(BRAINWAVE / "insta reel" / "_pipeline" / "speech_engine"),
     "ffmpeg": "",
-    "encoder": "libx264",  # libx264 (CPU) | h264_nvenc (NVIDIA)
+    "encoder": "auto",     # auto (NVENC when it works here, else x264) | libx264 (CPU) | h264_nvenc (NVIDIA)
     "theme": "system",     # system | light | dark
     "last": {},            # the form as it was last used
 }
@@ -74,6 +74,36 @@ def ffprobe(data: dict | None = None) -> str:
         return ""
     probe = Path(exe).with_name("ffprobe.exe" if exe.lower().endswith(".exe") else "ffprobe")
     return str(probe) if probe.exists() else (shutil.which("ffprobe") or "")
+
+
+_nvenc_ok: bool | None = None
+
+
+def nvenc_ok(data: dict | None = None) -> bool:
+    """Whether FFmpeg can really encode on the NVIDIA GPU here (listed is not enough: it needs the driver)."""
+    global _nvenc_ok
+    if _nvenc_ok is None:
+        import subprocess
+        import sys
+
+        exe = ffmpeg(data)
+        try:
+            r = subprocess.run([exe, "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
+                                "color=c=black:s=256x256:d=0.2", "-c:v", "h264_nvenc", "-f", "null", "-"],
+                               capture_output=True, timeout=30,
+                               creationflags=0x08000000 if sys.platform == "win32" else 0) if exe else None
+            _nvenc_ok = bool(r and r.returncode == 0)
+        except (OSError, subprocess.SubprocessError):
+            _nvenc_ok = False
+    return _nvenc_ok
+
+
+def encoder(data: dict | None = None) -> str:
+    data = data or load()
+    choice = data.get("encoder") or "auto"
+    if choice == "auto":
+        return "h264_nvenc" if nvenc_ok(data) else "libx264"
+    return choice
 
 
 def app_python() -> str:

@@ -57,21 +57,13 @@ class State:
 
 
 def _nvenc() -> bool:
-    if State._nvenc is None:
-        ff = settings.ffmpeg()
-        try:
-            out = subprocess.run([ff, "-hide_banner", "-encoders"], capture_output=True, text=True, timeout=15,
-                                 creationflags=_NO_WINDOW).stdout if ff else ""
-        except (OSError, subprocess.SubprocessError):
-            out = ""
-        State._nvenc = "h264_nvenc" in out
-    return State._nvenc
+    return settings.nvenc_ok()
 
 
 def public_settings(data: dict) -> dict:
     key = settings.sarvam_key(data)
     return {"output_dir": data["output_dir"], "speech_engine_dir": data["speech_engine_dir"],
-            "ffmpeg": data.get("ffmpeg", ""), "encoder": data.get("encoder", "libx264"),
+            "ffmpeg": data.get("ffmpeg", ""), "encoder": data.get("encoder") or "auto",
             "theme": data.get("theme", "system"), "sarvam_key_set": bool(key),
             "sarvam_key_masked": settings.masked(key), "last": data.get("last") or {}}
 
@@ -279,7 +271,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/api/settings":
                 changes = {k: v for k, v in body.items() if k in settings.DEFAULTS}
-                if "encoder" in changes and changes["encoder"] not in ("libx264", "h264_nvenc"):
+                if "encoder" in changes and changes["encoder"] not in ("auto", "libx264", "h264_nvenc"):
                     changes.pop("encoder")
                 if "theme" in changes and changes["theme"] not in ("system", "light", "dark"):
                     changes.pop("theme")
