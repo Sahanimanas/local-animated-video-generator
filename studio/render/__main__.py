@@ -2,6 +2,10 @@
 
     <app python> -m studio.render plan.json                       the whole video
     <app python> -m studio.render plan.json --png out.png [--preview SECONDS]   one still
+    <app python> -m studio.render plan.json --stills OUT_DIR T1,T2,...          stills (AI scene pages)
+
+A plan with "visuals" (an AI scene page, studio/scenes/CONTRACT.md) is recorded in headless Edge/Chrome
+(studio/render/browser.py) instead of being painted with QPainter; everything else is the same.
 
 Painting a frame is single-threaded CPU work (QPainter), so the video is cut into `workers` frame ranges, each
 painted by its own process on its own core and encoded to a video-only segment (NVENC on the NVIDIA GPU when
@@ -48,6 +52,19 @@ def auto_workers(frames: int, encoder: str) -> int:
     return max(1, min(cap, frames // 150))
 
 
+def browser_workers(frames: int) -> int:
+    """Headless browsers recording in parallel (each browser itself uses several threads)."""
+    cores = os.cpu_count() or 4
+    if frames < 120:
+        return 1
+    # measured on the 5600H (12 threads), 600 frames at 1920x1080 (headless Edge, JPEG screenshots ~60 ms each,
+    # NVENC): 1 browser 41.4 s (14.5 fps), 2: 23.4 s, 3: 17.3 s, 4: 14.2 s (42 fps), 5: 13.9 s, 6: 15.0 s
+    return max(1, min(BROWSER_CAP, max(1, cores // 3), frames // 90))
+
+
+BROWSER_CAP = 4  # 5 is no faster than 4 and 6 is slower; Edge's GPU mode (--use-angle=d3d11) was 0.8 fps
+
+
 def paint(style, img, t: float) -> None:
     from PySide6.QtGui import QPainter
 
@@ -72,6 +89,10 @@ def still(plan: dict, t: float, out: str) -> None:
 
 # ---------------------------------------------------------------------- one segment (a child process)
 def segment(plan: dict, start: int, end: int, out: str, encoder: str) -> int:
+    if plan.get("visuals"):
+        from .browser import segment_html
+
+        return segment_html(plan, start, end, out, encoder, encoder_args)
     from PySide6.QtGui import QImage
 
     from .styles import STYLES
@@ -102,6 +123,7 @@ def _run_segments(plan_path: str, plan: dict, encoder: str, workers: int, frames
     bounds = [round(frames * k / workers) for k in range(workers + 1)]
     done = [0] * workers
     lock = threading.Lock()
+    errors: list[str] = []
     procs, outs = [], []
     for k in range(workers):
         out = work / f"seg{k:02d}.mp4"
@@ -114,6 +136,15 @@ def _run_segments(plan_path: str, plan: dict, encoder: str, workers: int, frames
     def read(k: int, proc: subprocess.Popen) -> None:
         last = 0.0
         for line in proc.stdout:
+            if line.startswith("@@ERROR"):
+                with lock:
+                    errors.append(line.strip()[8:])
+                if line.startswith(("@@ERROR Scene page", "@@ERROR Recording")):
+                    for other in procs:  # the page is broken: the other ranges would fail too, stop them now
+                        if other is not proc and other.poll() is None:
+                            subprocess.run(["taskkill", "/F", "/T", "/PID", str(other.pid)], capture_output=True,
+                                           creationflags=_NO_WINDOW)
+                continue
             if line.startswith("@@SEG "):
                 with lock:
                     done[k] = int(line.split()[1])
@@ -129,6 +160,7 @@ def _run_segments(plan_path: str, plan: dict, encoder: str, workers: int, frames
     codes = [p.wait() for p in procs]
     for t in threads:
         t.join(timeout=5)
+    _run_segments.errors = errors  # type: ignore[attr-defined]
     return outs if all(c == 0 for c in codes) and all(o.exists() for o in outs) else None
 
 
@@ -136,13 +168,18 @@ def render(plan_path: str, plan: dict) -> int:
     fps = plan["fps"]
     frames = math.ceil(plan["duration"] * fps)
     encoder = plan.get("encoder", "libx264")
-    workers = int(plan.get("workers") or auto_workers(frames, encoder))
+    html = bool(plan.get("visuals"))
+    workers = int(plan.get("workers") or (browser_workers(frames) if html else auto_workers(frames, encoder)))
     out = Path(plan["output"])
     work = out.with_name("_segments")
     work.mkdir(exist_ok=True)
     t0 = time.time()
-    print(f"@@NOTE {workers} painter(s), encoder {encoder}", flush=True)
+    print(f"@@NOTE {workers} {'browser recorder' if html else 'painter'}(s), encoder {encoder}", flush=True)
     segs = _run_segments(plan_path, plan, encoder, workers, frames, work)
+    page_errors = [e for e in getattr(_run_segments, "errors", []) if e.startswith(("Scene page", "Recording"))]
+    if segs is None and page_errors:  # the page itself is broken: another encoder will not help
+        print(f"@@ERROR {page_errors[0]}", flush=True)
+        return 1
     if segs is None and encoder != "libx264":
         print("@@NOTE NVENC failed; redoing the frames with x264 on the CPU", flush=True)
         encoder = "libx264"
@@ -177,6 +214,9 @@ def render(plan_path: str, plan: dict) -> int:
 def main(argv: list[str]) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     plan = json.loads(Path(argv[0]).read_text(encoding="utf-8"))
+    if "--segment" in argv and plan.get("visuals"):
+        i = argv.index("--segment")
+        return segment(plan, int(argv[i + 1]), int(argv[i + 2]), argv[i + 3], argv[i + 4])
     if "--segment" in argv:
         from PySide6.QtGui import QGuiApplication
 
@@ -185,6 +225,28 @@ def main(argv: list[str]) -> int:
         code = segment(plan, int(argv[i + 1]), int(argv[i + 2]), argv[i + 3], argv[i + 4])
         del app
         return code
+    if "--stills" in argv:
+        from .browser import stills
+
+        i = argv.index("--stills")
+        times = [float(x) for x in argv[i + 2].split(",") if x.strip()]
+        layout: dict = {}
+        try:
+            paths, errors = stills(plan, times, Path(argv[i + 1]), layout)
+        except RuntimeError as e:  # no browser, or it would not start
+            print(f"@@ERRORS {json.dumps([str(e)], ensure_ascii=False)}", flush=True)
+            return 2
+        for p in paths:  # still_<k>_<t>.png
+            print(f"@@STILL {p} {p.stem.split('_')[-1]}", flush=True)
+        print(f"@@LAYOUT {json.dumps(layout, ensure_ascii=False)}", flush=True)
+        print(f"@@ERRORS {json.dumps(errors, ensure_ascii=False)}", flush=True)
+        return 0
+    if "--png" in argv and plan.get("visuals"):
+        from .browser import still_html
+
+        t = float(argv[argv.index("--preview") + 1]) if "--preview" in argv else 1.0
+        still_html(plan, t, argv[argv.index("--png") + 1])
+        return 0
     if "--png" in argv:
         from PySide6.QtGui import QGuiApplication
 

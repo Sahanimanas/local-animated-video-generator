@@ -21,6 +21,9 @@ DEFAULTS = {
     "ffmpeg": "",
     "encoder": "auto",     # auto (NVENC when it works here, else x264) | libx264 (CPU) | h264_nvenc (NVIDIA)
     "theme": "system",     # system | light | dark
+    "claude": "",          # the claude CLI for AI scenes ("" = found on PATH / winget)
+    "claude_model": "",    # "" = Claude Code's default; opus | sonnet
+    "claude_config_dir": "",  # CLAUDE_CONFIG_DIR for that CLI ("" = its default)
     "last": {},            # the form as it was last used
 }
 

@@ -375,7 +375,9 @@ output { font-variant-numeric: tabular-nums; color: var(--primary); font-weight:
 .estimate { display: flex; flex-direction: column; gap: 10px; }
 .est-main { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--fg-2); font-variant-numeric: tabular-nums; }
 .est-main .ic { color: var(--primary); }
-.est-stages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.est-stages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.hint { margin: 6px 0 0; font-size: 13px; color: var(--muted); line-height: 1.45; }
+.styles[data-dim="1"]::before { content: "With AI scenes, this style is used only if Claude cannot make the page."; display: block; grid-column: 1 / -1; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
 .est-stages li { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px; font-size: 12px; color: var(--muted); }
 .est-stages b { display: block; color: var(--fg); font-size: 14px; font-variant-numeric: tabular-nums; }
 .est-cached { font-size: 12.5px; color: var(--ok); font-weight: 600; }
@@ -398,7 +400,7 @@ output { font-variant-numeric: tabular-nums; color: var(--primary); font-weight:
 .bar { height: 10px; border-radius: 999px; background: var(--track); overflow: hidden; }
 .bar > span { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #4F46E5, #9333EA, #DB2777); transition: width 600ms linear; }
 .bar-lg { height: 14px; }
-.stepper { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.stepper { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
 .step { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); }
 .step-top { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; }
 .step .dot { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 800; background: var(--surface-3); color: var(--muted); flex: none; }

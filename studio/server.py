@@ -23,7 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import jobs as jb
-from . import settings, voices
+from . import settings, visuals, voices
 from .render import RATIOS, size_for
 from .render.palettes import PALETTES
 from .tts import local, sarvam
@@ -66,6 +66,7 @@ def public_settings(data: dict) -> dict:
     return {"output_dir": data["output_dir"], "speech_engine_dir": data["speech_engine_dir"],
             "ffmpeg": data.get("ffmpeg", ""), "encoder": data.get("encoder") or "auto",
             "theme": data.get("theme", "system"), "sarvam_key_set": bool(key),
+            "claude": data.get("claude", ""), "claude_model": data.get("claude_model", ""),
             "sarvam_key_masked": settings.masked(key), "last": data.get("last") or {}}
 
 
@@ -82,6 +83,7 @@ def app_state() -> dict:
         "fonts": jb.FONTS,
         "form_defaults": jb.FORM_DEFAULTS,
         "ffmpeg_ok": bool(settings.ffmpeg(data)),
+        "claude_ok": bool(visuals.claude_exe(data)),
         "nvenc": _nvenc(),
         "windowed": State.windowed,
         "version": VERSION,

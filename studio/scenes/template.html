@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>scene</title>
+<link rel="stylesheet" href="kit.css">
+<script src="timing.js"></script>
+<script src="kit.js"></script>
+</head>
+<body>
+<script src="scene.js"></script>
+<script>
+/* Hash flags:
+ *   #record            the recorder: no scrubber, the page is exactly TIMING.width x TIMING.height
+ *   #pre=40,3          (testing) seek to these times first, so a still shows that seek order does not matter
+ *   #t=12.5            seek to 12.5 s once ready (for a still: msedge --headless --screenshot ... index.html#record&t=12.5)
+ *   #check             put {errors, warnings, overflow} as JSON into document.title once ready (use with --dump-dom)
+ *   (nothing) / #dev   a person watching: the stage fits the window, with a scrubber and play/pause */
+(function () {
+  const h = new URLSearchParams(location.hash.replace(/^#/, "").replace(/&/g, "&"));
+  const has = (k) => location.hash.replace(/^#/, "").split("&").some((p) => p === k || p.startsWith(k + "="));
+  const record = has("record") || has("check");
+  window.__ready.then(async () => {
+    for (const p of (h.get("pre") || "").split(",").filter(Boolean)) await window.__seek(parseFloat(p));
+    const t = parseFloat(h.get("t"));
+    if (Number.isFinite(t)) await window.__seek(t);
+    if (has("check")) document.title = JSON.stringify({ errors: window.__errors, warnings: window.__warnings, overflow: K.check(), t: K.t });
+    if (record) return;
+    // dev scrubber
+    const bar = document.createElement("div");
+    bar.id = "k-dev";
+    bar.innerHTML = '<button id="k-play">Play</button><input id="k-range" type="range" min="0" step="0.01"><span id="k-time">0.00</span>';
+    document.body.append(bar);
+    const range = bar.querySelector("#k-range"), out = bar.querySelector("#k-time"), btn = bar.querySelector("#k-play");
+    range.max = String(window.__duration);
+    range.value = String(K.t);
+    const show = (v) => { out.textContent = `${(+v).toFixed(2)} / ${window.__duration.toFixed(2)} s`; };
+    show(K.t);
+    let playing = false, t0 = 0, from = 0;
+    range.addEventListener("input", () => { window.__seek(+range.value); show(range.value); });
+    btn.addEventListener("click", () => { playing = !playing; btn.textContent = playing ? "Pause" : "Play"; t0 = performance.now(); from = +range.value; if (playing) requestAnimationFrame(loop); });
+    function loop(now) { if (!playing) return; const t = from + (now - t0) / 1000; if (t >= window.__duration) { playing = false; btn.textContent = "Play"; } range.value = String(Math.min(t, window.__duration)); window.__seek(+range.value); show(range.value); if (playing) requestAnimationFrame(loop); }
+    K.fit(); window.addEventListener("resize", K.fit);
+  });
+})();
+</script>
+</body>
+</html>

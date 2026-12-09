@@ -194,6 +194,20 @@ function renderRatios() {
       el("span", { class: "r-use", text: RATIO_INFO[r] ? RATIO_INFO[r].use : "" })));
   }
 }
+const VIS_HINT = {
+  ai: "Claude on this PC draws the explanation: a presenter and board for maths, the building or place for history, timed to every sentence. Adds a few minutes.",
+  style: "Animated captions only, in the style below. Fastest.",
+};
+function renderVisuals() {
+  const ok = S.state.claude_ok;
+  if (!ok && S.form.visuals === "ai") S.form.visuals = "style";
+  renderSeg("visuals", ["ai", "style"], "visuals", v => (v === "ai" ? "AI scenes (Claude)" : "Text only"));
+  const ai = document.querySelector("#visuals button");
+  if (!ok && ai) { ai.disabled = true; ai.title = "The claude CLI was not found (Settings)"; }
+  $("#visHint").textContent = ok ? VIS_HINT[S.form.visuals] : "AI scenes need Claude Code (the claude CLI) on this PC.";
+  $("#styles").dataset.dim = S.form.visuals === "ai" ? "1" : "";
+}
+
 function renderSeg(id, values, key, label) {
   const box = $("#" + id);
   box.innerHTML = "";
@@ -201,6 +215,7 @@ function renderSeg(id, values, key, label) {
     const b = el("button", { type: "button", role: "radio", "aria-checked": String(S.form[key] == v), text: label(v) });
     b.addEventListener("click", () => {
       S.form[key] = v;
+      if (key === "visuals") { $("#visHint").textContent = VIS_HINT[v]; $("#styles").dataset.dim = v === "ai" ? "1" : ""; }
       $$("button", box).forEach(x => x.setAttribute("aria-checked", String(x === b)));
       changed();
     });
@@ -403,7 +418,7 @@ async function runEstimate() {
     $("#cAudio").textContent = "≈ " + fmtClock(e.audio_seconds);
     $("#estText").textContent = `Estimated time ≈ ${fmtDur(e.total)} · about ${fmtClock(e.audio_seconds)} of video`;
     const st = e.stages || {};
-    const items = [["Voice", st.voice], ["Timing", st.timing], ["Render", st.render], ["Finish", st.finish]]
+    const items = [["Voice", st.voice], ["Timing", st.timing], ["Visuals", st.visuals || 0], ["Render", st.render], ["Finish", st.finish]]
       .map(([k, v]) => el("li", {}, k, el("b", { text: fmtDur(v) })));
     $("#estStages").replaceChildren(...items);
     if (e.cached_scenes > 0) {
@@ -657,6 +672,8 @@ function openSettings(focusId) {
   $("#sOut").value = st.output_dir || "";
   $("#sSe").value = st.speech_engine_dir || "";
   $("#sFf").value = st.ffmpeg || "";
+  $("#sClaude").value = st.claude || "";
+  $("#sModel").value = st.claude_model || "";
   $("#sEnc").value = st.encoder || "auto";
   $("#sEnc").querySelector('option[value="h264_nvenc"]').disabled = !S.state.nvenc;
   $$(".browse").forEach(b => { b.hidden = !S.state.windowed; });
@@ -672,6 +689,8 @@ async function saveSettings() {
   if ($("#sOut").value.trim() !== (st.output_dir || "")) changes.output_dir = $("#sOut").value.trim();
   if ($("#sSe").value.trim() !== (st.speech_engine_dir || "")) changes.speech_engine_dir = $("#sSe").value.trim();
   if ($("#sFf").value.trim() !== (st.ffmpeg || "")) changes.ffmpeg = $("#sFf").value.trim();
+  if ($("#sClaude").value.trim() !== (st.claude || "")) changes.claude = $("#sClaude").value.trim();
+  if ($("#sModel").value !== (st.claude_model || "")) changes.claude_model = $("#sModel").value;
   if ($("#sEnc").value !== (st.encoder || "auto")) changes.encoder = $("#sEnc").value;
   if (!Object.keys(changes).length) { $("#settings").close(); return; }
   const btn = $("#settingsSave");
@@ -781,6 +800,7 @@ async function boot() {
   renderRatios();
   renderSeg("quality", [720, 1080], "quality", v => `${v}p`);
   renderSeg("fps", [24, 30, 60], "fps", v => `${v}`);
+  renderVisuals();
   renderEngines();
   renderVoicePanel();
   renderPalettes();
@@ -854,6 +874,7 @@ function applyForm(f) {
   renderRatios();
   renderSeg("quality", [720, 1080], "quality", v => `${v}p`);
   renderSeg("fps", [24, 30, 60], "fps", v => `${v}`);
+  renderVisuals();
   renderEngines();
   renderVoicePanel();
   if (f.voice && $("#voice")) { $("#voice").value = f.voice; S.form.voice = f.voice; }

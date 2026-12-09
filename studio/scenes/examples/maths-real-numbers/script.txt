@@ -1,0 +1,19 @@
+# Real Numbers: Class 10, Chapter 1
+
+## Real Numbers क्या हैं?
+Number line पर जितने भी numbers हैं, वो सब real numbers हैं। इनमें rational numbers भी हैं, जैसे तीन बटा चार, और irrational numbers भी, जैसे root 2.
+
+## Fundamental Theorem of Arithmetic
+हर composite number को primes के product के रूप में लिखा जा सकता है। और ये तरीका unique होता है, बस primes का order बदल सकता है। जैसे 140 बराबर 2 गुणा 2 गुणा 5 गुणा 7.
+
+## HCF और LCM
+Prime factorisation से HCF और LCM आसानी से निकलते हैं। HCF में common primes की सबसे छोटी power लेते हैं, और LCM में हर prime की सबसे बड़ी power. जैसे 6 और 20 का HCF 2 है, और LCM 60 है।
+
+## एक काम का rule
+किन्हीं दो positive integers के लिए, HCF गुणा LCM उन दोनों numbers के product के बराबर होता है। देखिए, 2 गुणा 60 बराबर 120, और 6 गुणा 20 भी 120.
+
+## Root 2 irrational क्यों है?
+मान लीजिए root 2 rational है, यानी a बटा b, जहाँ a और b में कोई common factor नहीं है। Square करने पर a square बराबर 2 b square, तो a even है। फिर b भी even निकलता है, यानी दोनों में common factor 2 है। ये contradiction है, इसलिए root 2 irrational है।
+
+## याद रखें
+Rational और irrational numbers मिलकर real numbers बनाते हैं। इसी तरीके से root 3 और root 5 भी irrational साबित होते हैं।

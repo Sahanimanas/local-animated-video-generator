@@ -25,14 +25,18 @@ DEFAULT_RATES = {
     # seconds per frame per megapixel, painters in parallel; 1173 frames of kinetic 1080x1920 took 13.6 s with
     # x264 (3 painters) and 10.5 s with NVENC (4 painters); "<style>@gpu" is the NVENC rate
     "render": {"kinetic": 0.0056, "slides": 0.0040, "minimal": 0.0035,
-               "kinetic@gpu": 0.0043, "slides@gpu": 0.0031, "minimal@gpu": 0.0027},
+               "kinetic@gpu": 0.0043, "slides@gpu": 0.0031, "minimal@gpu": 0.0027,
+               # headless Edge, 4 browsers: 2,621 frames of 1920x1080 in 66 s (~0.012 s/frame/MP)
+               "html": 0.013, "html@gpu": 0.012},
     "render_fixed": 1.5,
+    # AI scenes: Claude writing and checking the page (learnt), and recording it in headless Edge ("html")
+    "visuals": {"fixed": 150.0, "per_sentence": 6.0},
     "timing": {"per_scene": 0.35, "fixed": 0.8},
     "finish": 1.5,
 }
 
-STAGES = ("voice", "timing", "render", "finish")
-LABELS = {"voice": "Voice", "timing": "Timing", "render": "Render", "finish": "Finish"}
+STAGES = ("voice", "timing", "visuals", "render", "finish")
+LABELS = {"voice": "Voice", "timing": "Timing", "visuals": "Visuals", "render": "Render", "finish": "Finish"}
 
 _lock = threading.Lock()
 
@@ -43,7 +47,7 @@ class Rates:
         self.data = json.loads(json.dumps(DEFAULT_RATES))
         try:
             saved = json.loads(path.read_text(encoding="utf-8"))
-            for k in ("tts", "render"):
+            for k in ("tts", "render", "visuals"):
                 for name, v in saved.get(k, {}).items():
                     if isinstance(v, dict):
                         self.data[k].setdefault(name, {}).update(v)
@@ -76,13 +80,19 @@ class Rates:
     def timing_seconds(self, scenes: int) -> float:
         return self.data["timing"]["fixed"] + self.data["timing"]["per_scene"] * scenes
 
+    def visuals_seconds(self, sentences: int) -> float:
+        v = self.data["visuals"]
+        return v["fixed"] + v["per_sentence"] * sentences
+
     def plan(self, *, engine: str, chars: int, scenes: int, cached_chars: int, cached_scenes: int, pace: float,
-             title: bool, style: str, width: int, height: int, fps: int, gpu: bool = False) -> dict:
+             title: bool, style: str, width: int, height: int, fps: int, gpu: bool = False,
+             ai: bool = False, sentences: int = 0, visuals_cached: bool = False) -> dict:
         audio = self.audio_seconds(engine, chars, scenes, pace, title)
         stages = {
             "voice": self.voice_seconds(engine, chars - cached_chars, scenes - cached_scenes),
             "timing": self.timing_seconds(scenes),
-            "render": self.render_seconds(style, width, height, fps, audio, gpu),
+            "visuals": (8.0 if visuals_cached else self.visuals_seconds(sentences)) if ai else 0.0,
+            "render": self.render_seconds("html" if ai else style, width, height, fps, audio, gpu),
             "finish": self.data["finish"],
         }
         return {"audio_seconds": audio, "stages": stages, "total": sum(stages.values())}
@@ -102,6 +112,10 @@ class Rates:
         r = self.data["tts"][engine]
         fixed = max(0.0, first_scene_seconds - r["per_scene"] - r["per_char"] * first_scene_chars)
         r["fixed"] = round(0.6 * r["fixed"] + 0.4 * fixed, 2)
+
+    def learn_visuals(self, sentences: int, seconds: float):
+        v = self.data["visuals"]
+        v["fixed"] = round(0.6 * v["fixed"] + 0.4 * max(30.0, seconds - v["per_sentence"] * sentences), 1)
 
     def learn_render(self, style: str, width: int, height: int, frames: int, seconds: float, gpu: bool = False):
         if frames <= 0:

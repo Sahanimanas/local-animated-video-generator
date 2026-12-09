@@ -19,7 +19,7 @@ from . import settings
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="studio.send")
     ap.add_argument("script", help="a plain-text script file")
-    for opt in ("ratio", "style", "palette", "font", "engine", "model", "voice", "language", "handle", "name"):
+    for opt in ("ratio", "style", "palette", "font", "engine", "model", "voice", "language", "handle", "name", "visuals"):
         ap.add_argument(f"--{opt}")
     ap.add_argument("--quality", type=int)
     ap.add_argument("--fps", type=int)

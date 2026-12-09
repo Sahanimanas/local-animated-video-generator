@@ -247,7 +247,8 @@ class EtaTests(unittest.TestCase):
             live.enter("timing")
             snap = live.snapshot()
             states = {s["key"]: s["state"] for s in snap["stages"]}
-            self.assertEqual(states, {"voice": "done", "timing": "running", "render": "pending", "finish": "pending"})
+            self.assertEqual(states, {"voice": "done", "timing": "running", "visuals": "pending", "render": "pending",
+                                  "finish": "pending"})
             self.assertAlmostEqual(snap["elapsed"], 3.0, places=1)
             self.assertGreater(snap["remaining"], 0)
             self.assertTrue(0 <= snap["overall"] < 1)

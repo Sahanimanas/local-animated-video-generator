@@ -1,0 +1,52 @@
+# AI scene pages: the contract
+
+Video Studio's "AI scenes" visuals: for each video, Claude Code (the `claude` CLI on this PC) writes a web page
+that draws the explanation, timed to the narration; the app records that page frame by frame.
+
+## Files of one video's page: `<job>/visuals/`
+
+| File | Written by | What |
+|---|---|---|
+| `index.html` | app (from `studio/scenes/template.html`) | loads `kit.css`, `timing.js`, `kit.js`, `scene.js`, in that order |
+| `kit.js`, `kit.css` | app (copied from `studio/scenes/`) | the scene kit (global `K`) |
+| `timing.js` | app | `window.TIMING = {...}` below |
+| `scene.js` | **Claude** | the video's visuals, written only with the kit API (`studio/scenes/KIT.md`) |
+
+`window.TIMING` (seconds; the narration is the clock):
+
+```js
+{
+  width: 1920, height: 1080, fps: 30, duration: 87.4, ratio: "16:9",
+  title: "Real Numbers: Class 10, Chapter 1",  // "" if none; then title_end = 0
+  title_end: 2.2,                              // the title card ends here
+  header: "Maths · Real Numbers",              // breadcrumb top-left ("" = none)
+  handle: "@explainyy__",                      // brand top-right ("" = none)
+  palette: "night",                            // kit palette id
+  scenes: [ { index: 0, heading: "Real Numbers क्या हैं?", start: 2.2, end: 9.8,
+              sentences: [ { text: "...", start: 2.2, end: 5.1,
+                             words: [ { text: "Number", start: 2.2, end: 2.5 }, ... ] } ] } ]
+}
+```
+
+## Runtime contract (what the recorder relies on)
+
+- The page is opened at exactly `width` x `height` CSS pixels, device scale 1, from a `file://` URL. No network:
+  everything is in these files (fonts are system fonts: Segoe UI, Nirmala UI for Devanagari, Cambria Math).
+- `window.__ready`: a Promise, resolved once fonts are loaded and `scene.js` has built everything.
+- `window.__seek(t)`: puts the page in its exact state at time `t` (seconds) and returns a Promise resolved
+  when that state is laid out. It is a pure function of `t`: seeking to any time, in any order, gives the same
+  picture. No CSS animations or transitions, no `Date.now()`, no unseeded `Math.random()`, no timers.
+- `window.__errors`: an array; the kit pushes every `window.onerror` / unhandled rejection / kit misuse
+  message into it. The app treats a non-empty array as a broken page.
+- `window.__duration`: `TIMING.duration`.
+- The kit draws on its own: background, header, handle, progress bar and the caption bar (the sentence being
+  spoken), so `scene.js` only adds the explanation.
+
+## Recorder: `studio/render/browser.py`
+
+Headless Edge (or Chrome) over the DevTools protocol (a stdlib websocket client, no new dependencies),
+several browser processes in parallel, each recording a frame range to a video-only segment through FFmpeg
+(NVENC or x264, `encoder_args()` in `studio/render/__main__.py`). `studio/render/__main__.py` uses it when the
+plan has `"visuals": "<path to visuals/index.html>"`; segments, the join, the narration and the `@@PROGRESS` /
+`@@DONE` lines are the same as for the Qt styles. Stills: `python -m studio.render plan.json --png out.png
+--preview T` works for HTML plans too (Claude uses it to look at its own frames).

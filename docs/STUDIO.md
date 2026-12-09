@@ -33,6 +33,26 @@ A blank line starts a new scene.
   English terms as they are said (the voices read Devanagari Hinglish most naturally); captions render
   Devanagari correctly in every font (Qt shapes it and falls back to Nirmala UI).
 
+## Visuals: AI scenes (Claude) or text only
+
+**AI scenes** (the default when the `claude` CLI is installed): after the voice and timing, Claude Code on this
+PC writes the video's visuals as a web page with the scene kit (`studio/scenes/`): for maths and science a
+presenter beside a chalkboard that works the steps on the sentences that say them, boxed formulas, number lines,
+factor trees, plots, summary cards; for history, places and buildings the building itself, composed from
+illustration primitives and toured with a camera as the narration names its parts (labelled "Illustrative
+reconstruction"). Claude checks its own frames (`./check`: stills, page errors, layout audit) and fixes them,
+then the page is recorded frame by frame in headless Edge (4 browsers, ~42 fps at 1080p) and encoded on the GPU.
+
+- Measured: a 58 s 9:16 Qutub Minar video took 7 min 41 s: voice 12 s, Claude 6 min 28 s, recording 55 s.
+- If Claude or the page fails, the video is still made with the chosen text style, and the log says why.
+- The finished `scene.js` is cached: the same script and format again costs no Claude time.
+- Settings: the Claude CLI path, the model (default, Opus or Sonnet). Claude uses your Claude Code login.
+- How it fits together: `studio/scenes/CONTRACT.md`; the kit API Claude gets: `studio/scenes/KIT.md`; the
+  examples it learns from: `studio/scenes/examples/`. A page can be watched by hand: open
+  `<job>/visuals/index.html` in a browser (scrubber at the bottom).
+
+**Text only**: the animated caption styles below, no Claude, fastest.
+
 ## Format
 
 | Ratio | 1080p size | For |
