@@ -1,45 +1,45 @@
-# Session checkpoint, 2026-12-01 (second session, end)
+# Session checkpoint, 2026-12-09 (Video Studio)
 
 ## Task
 
-Phase 1 of `docs/ROADMAP.md` is done. Then the user asked for the README's first milestone: a 2-minute
-3D 720p video, "How did the Babylonians solve quadratic equations?", then a Hinglish version, then a rule
-that every narration is in Hinglish. All three are done.
+The old JSON editor was replaced by **Video Studio** (`studio/`, user guide `docs/STUDIO.md`): plain script ->
+narrated, animated video in any ratio. Since then: AI scenes (Claude draws each video as a web page), the
+Script Writer tab (YouTube lectures, notes pages, files -> a TTS-tuned script), and, last, **AI scenes drawn
+by several Claude agents at once** (28eeb64): chapters of 10-30 sentences, one page each, up to "Claude agents
+at once" (Settings, default 6). The user has the Claude Ultra plan and wants a 1-hour video in ~15 min.
 
 ## Decisions that are not in the code
 
-- The user rewrote `README.md` (now the project spec, "Historical & Scientific Explainer Video Engine")
-  and added `AGENTS.md` and `.claude/skills/` (9 skills). Follow them: research with a claim ledger, then
-  the script, then preview, then the final build, the manifest and a quality report.
-- **Every narration is in Hinglish** (user rule, 2026-12-01): `say` in Devanagari with English terms and
-  numbers transliterated, `show` and on-screen text in Roman Hinglish, `hf_alpha` at speed 1.2, Nirmala
-  UI. English only on request, as a separate project. Written into the narration-audio and
-  documentary-script skills and the README; not committed (those files are the user's, uncommitted).
-- Speed choices the user approved: no second preview, 16 EEVEE samples, 24 fps (`"fps": 24` in the script).
-- Kokoro takes CUDA by itself: narrate with `CUDA_VISIBLE_DEVICES=` while Blender renders.
-- Blender crashed once mid-render (s03 frame 645, no crash log); the rerun resumed from the frames on disk.
+- Sarvam key: only in `%LOCALAPPDATA%\VideoStudio\settings.json`, never in the repo or chat. The account had
+  100 credits; about 2,100 characters used so far (Rainbow, Real Numbers, Qutub Minar). No key tests or voice
+  previews unless needed. Re-rendering a script with the same voice costs nothing (voice cache).
+- **Ask before opening or closing the Video Studio window.** The user stopped both attempts on 2026-12-09
+  (kill + restart, then a plain start). Never take full-screen screenshots (one captured their browser).
+  Kill only specific PIDs, never by image name.
+- Run independent work as parallel agents (user preference).
+- Local voices: Parler on the GPU (fills 3.2-3.5 GB of 4); Kokoro, Indic-TTS, Whisper on the CPU. Edge's
+  GPU mode is 18x slower: the recorder runs Edge on the CPU. NVENC helps only beside parallel painters.
+- TTS scripts: all Devanagari, no digits or symbols, nukta, commas for breaths, short sentences, Parler scenes
+  under 350 chars (studio/ttslint.py enforces it).
+- `README.md`, `AGENTS.md`, `.claude/skills/` are the user's uncommitted files: never commit them.
 
-## Done (committed)
+## Measured (this laptop: Ryzen 5 5600H, GTX 1650)
 
-- Phase 1: 8e05277, 8d6f0ee, d05c7ea, 157904d, 3ab9097 (see docs/ROADMAP.md)
-- 18a91c0 templates `clay_tablet` (cuneiform numerals by Boolean wedge cutters) and `cut_and_paste`
-  (completing the square in slabs; events build, cut, halve, move, corner, complete, answer, note)
-- f7fb3f8 final builds use the script's "fps"; a127830 `<video>.manifest.json` beside every build
+5-min Real Numbers, Sarvam, AI scenes, 1080p, ONE Claude agent: 12 min 10 s = voice 34 s, Claude 8 min 26 s
+(69%), recording 3 min 7 s. Learnt Claude time: ~2.5 min + 6 s a sentence. Projected 1 hour: ~2 h 25 min.
 
-## The videos (in Documents\Explainer videos, outside the repo)
+## Not done yet
 
-- `babylonian-quadratics/`: English, 115.6 s, `output/babylonian-quadratics_720p.mp4`
-- `babylonian-quadratics-hinglish/`: Hinglish, 131.5 s, `output/babylonian-quadratics-hinglish_720p.mp4`
-- Each has `research/` (claim ledger, summary, timeline, open questions), a `quality_report.md`, and a
-  manifest. Both are ready_for_human_review, not publication-ready.
-
-## Uncommitted, not mine
-
-`README.md` (the user's rewrite plus my Hinglish rule), `AGENTS.md`, `.claude/skills/` (plus my Hinglish
-edits to narration-audio and documentary-script). Commit only when the user says so.
+1. **The parallel-agents build has not run on a real video.** Tests pass (136 + 14 new, 2 skipped); the
+   fallback page was rendered through the real check. Test: with the user's OK, open the window, send
+   `20261209-170639-real-numbers-...-16x9`'s form (all 11 voice scenes are cached: 0 credits) with
+   `python -m studio.send`; expect 6 chapters, Claude ~3.5 min instead of 8.5. Check the seams between chapter
+   pages in the video and update the measured numbers in docs/STUDIO.md.
+2. The rest of the "Long video" plan the user was offered: overlap the stages per chapter (record chapter 1
+   while Claude draws chapter 3), Sarvam scenes voiced 4 at a time, record still frames once (skip identical
+   frames), template scenes Claude fills in (no check rounds), more browsers on bigger machines.
+3. Old documentary work (Babylonian videos): act on the user's review; s05 label overlap; ROADMAP benchmark.
 
 ## Next step
 
-1. Act on the user's review of the two videos (the open questions in each `research/open_questions.md`).
-2. Fix the s05 label overlapping the tablet (a larger "lift", or a later "at").
-3. ROADMAP: the README benchmark item is still open; then Phase 2 templates.
+Ask the user whether to open Video Studio and run item 1.
