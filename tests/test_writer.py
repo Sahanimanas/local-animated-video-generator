@@ -72,8 +72,12 @@ class WriterRequestTests(unittest.TestCase):
                                   "topic": "t", "style": "nope", "duration_s": 99999, "language": "fr"})
         self.assertEqual(r["sources"], [])
         self.assertEqual(r["style"], "educational")
-        self.assertEqual(r["duration_s"], 1800.0)
+        self.assertEqual(r["duration_s"], 3600.0)
         self.assertEqual(r["language"], "hinglish")
+
+    def test_one_hour_target_is_kept(self):
+        r = writer.clean_request({"sources": [{"kind": "text", "value": "abc"}], "topic": "t", "duration_s": 3600})
+        self.assertEqual(r["duration_s"], 3600.0)
 
     def test_prompt_has_rules_sources_and_target(self):
         req = writer.clean_request({"sources": [{"kind": "text", "value": "abc"}], "topic": "Limits",

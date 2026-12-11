@@ -199,7 +199,7 @@ def clean_request(body: dict) -> dict:
         "language": body.get("language") if body.get("language") in ("hinglish", "hindi", "english") else "hinglish",
         "engine": body.get("engine") if body.get("engine") in ttslint.CPS else "sarvam",
         "style": body.get("style") if any(s["id"] == body.get("style") for s in STYLES) else "educational",
-        "duration_s": max(30.0, min(1800.0, float(body.get("duration_s") or 240))),
+        "duration_s": max(30.0, min(3600.0, float(body.get("duration_s") or 240))),
         "extra": str(body.get("extra") or "")[:2000],
         "keep_examples": bool(body.get("keep_examples", True)),
     }
