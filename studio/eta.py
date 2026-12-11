@@ -27,10 +27,14 @@ DEFAULT_RATES = {
     "render": {"kinetic": 0.0056, "slides": 0.0040, "minimal": 0.0035,
                "kinetic@gpu": 0.0043, "slides@gpu": 0.0031, "minimal@gpu": 0.0027,
                # headless Edge, 4 browsers: 2,621 frames of 1920x1080 in 66 s (~0.012 s/frame/MP)
-               "html": 0.013, "html@gpu": 0.012},
+               # still frames recorded once with the idle motion stepped at 12 a second: ~20% less (measured)
+               "html": 0.0105, "html@gpu": 0.0095,
+               "html-tpl": 0.0095, "html-tpl@gpu": 0.0085},
     "render_fixed": 1.5,
     # AI scenes: Claude writing and checking the page (learnt), and recording it in headless Edge ("html")
     "visuals": {"fixed": 150.0, "per_sentence": 6.0},
+    # template mode: Claude fills in the scene templates in one turn, then the app checks the page once
+    "templates": {"fixed": 40.0, "per_sentence": 1.2},
     "timing": {"per_scene": 0.35, "fixed": 0.8},
     "finish": 1.5,
 }
@@ -47,7 +51,7 @@ class Rates:
         self.data = json.loads(json.dumps(DEFAULT_RATES))
         try:
             saved = json.loads(path.read_text(encoding="utf-8"))
-            for k in ("tts", "render", "visuals"):
+            for k in ("tts", "render", "visuals", "templates"):
                 for name, v in saved.get(k, {}).items():
                     if isinstance(v, dict):
                         self.data[k].setdefault(name, {}).update(v)
@@ -66,11 +70,16 @@ class Rates:
         cps = self.data["tts"][engine]["cps"] * max(0.5, pace)
         return chars / cps + 0.45 * scenes + (2.2 if title else 0.3) + 0.8
 
-    def voice_seconds(self, engine: str, chars: int, scenes: int) -> float:
+    def scene_seconds(self, engine: str, chars: int, pace: float) -> float:
+        """One scene's narration (seconds), before it is voiced: what chapters are cut by."""
+        return chars / (self.data["tts"][engine]["cps"] * max(0.5, pace)) + 0.45
+
+    def voice_seconds(self, engine: str, chars: int, scenes: int, parallel: int = 1) -> float:
+        """parallel: scenes voiced at the same time (Sarvam requests); the rates are for one at a time."""
         if scenes == 0:
             return 0.0
         r = self.data["tts"][engine]
-        return r["fixed"] + r["per_scene"] * scenes + r["per_char"] * chars
+        return r["fixed"] + (r["per_scene"] * scenes + r["per_char"] * chars) / max(1, min(parallel, scenes))
 
     def render_seconds(self, style: str, width: int, height: int, fps: int, seconds: float, gpu: bool = False) -> float:
         frames = math.ceil(seconds * fps)
@@ -93,26 +102,63 @@ class Rates:
             slots[k] += v["fixed"] + v["per_sentence"] * s
         return max(slots)
 
+    def chapter_seconds(self, sentences: int, mode: str = "free") -> float:
+        v = self.data["templates" if mode == "templates" else "visuals"]
+        return v["fixed"] + v["per_sentence"] * sentences
+
     def plan(self, *, engine: str, chars: int, scenes: int, cached_chars: int, cached_scenes: int, pace: float,
              title: bool, style: str, width: int, height: int, fps: int, gpu: bool = False,
              ai: bool = False, sentences: int = 0, visuals_cached: bool = False,
-             chapters: list[int] | None = None, parallel: int = 1) -> dict:
+             chapters: list[int] | None = None, parallel: int = 1, mode: str = "free",
+             chapter_audio: list[float] | None = None, voice_parallel: int = 1) -> dict:
         audio = self.audio_seconds(engine, chars, scenes, pace, title)
-        stages = {
-            "voice": self.voice_seconds(engine, chars - cached_chars, scenes - cached_scenes),
-            "timing": self.timing_seconds(scenes),
-            "visuals": (8.0 if visuals_cached else self.visuals_seconds(chapters or sentences, parallel)) if ai else 0.0,
-            "render": self.render_seconds("html" if ai else style, width, height, fps, audio, gpu),
-            "finish": self.data["finish"],
-        }
+        voice = self.voice_seconds(engine, chars - cached_chars, scenes - cached_scenes, voice_parallel)
+        timing = self.timing_seconds(scenes)
+        if not ai:
+            stages = {"voice": voice, "timing": timing, "visuals": 0.0,
+                      "render": self.render_seconds(style, width, height, fps, audio, gpu), "finish": self.data["finish"]}
+            return {"audio_seconds": audio, "stages": stages, "total": sum(stages.values())}
+        sizes = list(chapters) if chapters else [sentences]
+        secs = list(chapter_audio) if chapter_audio and len(chapter_audio) == len(sizes) else \
+            [audio * s / max(1, sum(sizes)) for s in sizes]
+        stages = self.pipeline(voice=voice, timing=timing, sizes=sizes, secs=secs, parallel=parallel, mode=mode,
+                               width=width, height=height, fps=fps, gpu=gpu, visuals_cached=visuals_cached)
         return {"audio_seconds": audio, "stages": stages, "total": sum(stages.values())}
 
+    def pipeline(self, *, voice: float, timing: float, sizes: list[int], secs: list[float], parallel: int, mode: str,
+                 width: int, height: int, fps: int, gpu: bool, visuals_cached: bool = False) -> dict:
+        """AI scenes run as a pipeline (studio/jobs.py): a chapter is drawn as soon as its scenes are voiced (by the
+        first free Claude agent) and recorded as soon as it is drawn and the whole narration is timed. Simulated
+        chapter by chapter; the stages are what each step adds after the one before it ends."""
+        total = sum(secs) or 1.0
+        slots = [0.0] * max(1, min(int(parallel), len(sizes)))
+        cum, drawn = 0.0, []
+        for s, a in zip(sizes, secs):
+            cum += a
+            ready = voice * cum / total  # its voice is done (scenes are voiced in order)
+            k = slots.index(min(slots))
+            start = max(slots[k], ready)
+            slots[k] = start + (8.0 if visuals_cached else self.chapter_seconds(s, mode))
+            drawn.append(slots[k])
+        timed = voice + timing
+        key = "html-tpl" if mode == "templates" else "html"
+        rate = self.data["render"].get(key + "@gpu" if gpu else key) or self.data["render"].get(key, 0.013)
+        rec = 0.0
+        for when, a in sorted(zip(drawn, secs)):  # the recorders take chapters as they come
+            rec = max(rec, when, timed) + math.ceil(a * fps) * rate * width * height / 1e6
+        rec += self.data["render_fixed"]
+        visuals_end = max(timed, max(drawn))
+        return {"voice": voice, "timing": timing, "visuals": visuals_end - timed,
+                "render": max(1.0, rec - visuals_end), "finish": self.data["finish"]}
+
     # ------------------------------------------------------------------ learning
-    def learn_voice(self, engine: str, chars: int, scenes: int, seconds: float, audio_seconds: float, pace: float):
+    def learn_voice(self, engine: str, chars: int, scenes: int, seconds: float, audio_seconds: float, pace: float,
+                    parallel: int = 1):
         if chars <= 0 or scenes <= 0:
             return
         r = self.data["tts"][engine]
-        work = max(0.0, seconds - r["fixed"] - r["per_scene"] * scenes)
+        # back to one-at-a-time work: `parallel` scenes were voiced at once
+        work = max(0.0, (seconds - r["fixed"]) * max(1, min(parallel, scenes)) - r["per_scene"] * scenes)
         r["per_char"] = round(0.6 * r["per_char"] + 0.4 * (work / chars), 5)
         if audio_seconds > 1:
             r["cps"] = round(0.6 * r["cps"] + 0.4 * (chars / audio_seconds / max(0.5, pace)), 3)
@@ -126,6 +172,15 @@ class Rates:
     def learn_visuals(self, sentences: int, seconds: float):
         v = self.data["visuals"]
         v["fixed"] = round(0.6 * v["fixed"] + 0.4 * max(30.0, seconds - v["per_sentence"] * sentences), 1)
+
+    def learn_templates(self, sentences: int, seconds: float):
+        """One template chapter's time: Claude's one turn grows with its sentences (output tokens), so both parts
+        are learnt: the per-sentence part from long chapters, the fixed part from what is left."""
+        v = self.data["templates"]
+        if sentences >= 20:
+            per = max(0.2, (seconds - v["fixed"]) / sentences)
+            v["per_sentence"] = round(0.7 * v["per_sentence"] + 0.3 * per, 3)
+        v["fixed"] = round(0.6 * v["fixed"] + 0.4 * max(10.0, seconds - v["per_sentence"] * sentences), 1)
 
     def learn_render(self, style: str, width: int, height: int, frames: int, seconds: float, gpu: bool = False):
         if frames <= 0:

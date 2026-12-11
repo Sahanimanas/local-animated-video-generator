@@ -167,8 +167,7 @@ def _run_segments(plan_path: str, plan: dict, encoder: str, workers: int, frames
 
 
 def render(plan_path: str, plan: dict) -> int:
-    fps = plan["fps"]
-    frames = math.ceil(plan["duration"] * fps)
+    frames = frame_count(plan)
     encoder = plan.get("encoder", "libx264")
     html = bool(plan.get("visuals"))
     workers = int(plan.get("workers") or (browser_workers(frames) if html else auto_workers(frames, encoder)))
@@ -190,27 +189,41 @@ def render(plan_path: str, plan: dict) -> int:
         logs = "\n".join(p.read_text(encoding="utf-8", errors="replace")[-300:] for p in work.glob("*.log"))
         print(f"@@ERROR Encoding failed. {logs.strip()[-600:]}", flush=True)
         return 1
+    err = join(plan, segs, frames)
+    if err:
+        print(f"@@ERROR {err}", flush=True)
+        return 1
+    print(f"@@DONE {time.time() - t0:.2f} {frames} {workers} {encoder}", flush=True)
+    return 0
+
+
+def frame_count(plan: dict) -> int:
+    return math.ceil(plan["duration"] * plan["fps"])
+
+
+def join(plan: dict, segs: list[Path], frames: int) -> str:
+    """Join the video-only segments (in order, no re-encoding), add the narration, write plan["output"] and remove
+    the segments' folder. Returns "" or what went wrong."""
+    out = Path(plan["output"])
+    work = segs[0].parent if segs else out.with_name("_segments")
     listing = work / "segments.txt"
     listing.write_text("".join(f"file '{s.as_posix()}'\n" for s in segs), encoding="utf-8")
     tmp = out.with_name(out.stem + ".part.mp4")
     cmd = [plan["ffmpeg"], "-nostdin", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(listing),
            "-i", plan["audio"], "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", *AUDIO_ARGS,
-           "-t", f"{frames / fps:.3f}", "-movflags", "+faststart", str(tmp)]
+           "-t", f"{frames / plan['fps']:.3f}", "-movflags", "+faststart", str(tmp)]
     try:
         r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, creationflags=_NO_WINDOW,
                            timeout=max(60.0, plan["duration"] * 2))
     except subprocess.TimeoutExpired:
-        print("@@ERROR Adding the narration to the video took too long (FFmpeg stalled).", flush=True)
-        return 1
+        return "Adding the narration to the video took too long (FFmpeg stalled)."
     if r.returncode != 0 or not tmp.exists():
-        print(f"@@ERROR Joining the video failed (exit {r.returncode}): {r.stderr.strip()[-500:]}", flush=True)
-        return 1
+        return f"Joining the video failed (exit {r.returncode}): {r.stderr.strip()[-500:]}"
     tmp.replace(out)
     for f in work.iterdir():
         f.unlink(missing_ok=True)
     work.rmdir()
-    print(f"@@DONE {time.time() - t0:.2f} {frames} {workers} {encoder}", flush=True)
-    return 0
+    return ""
 
 
 def main(argv: list[str]) -> int:

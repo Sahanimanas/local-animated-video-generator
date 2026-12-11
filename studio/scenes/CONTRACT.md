@@ -7,10 +7,11 @@ that draws the explanation, timed to the narration; the app records that page fr
 
 | File | Written by | What |
 |---|---|---|
-| `index.html` | app (from `studio/scenes/template.html`) | loads `kit.css`, `timing.js`, `kit.js`, `scene.js`, in that order |
+| `index.html` | app (from `studio/scenes/template.html`) | loads `kit.css`, `timing.js`, `kit.js`, `templates.js`, `scene.js`, in that order |
 | `kit.js`, `kit.css` | app (copied from `studio/scenes/`) | the scene kit (global `K`) |
+| `templates.js` | app (copied from `studio/scenes/`) | ready-made scene templates on top of the kit (template mode, `TEMPLATES.md`) |
 | `timing.js` | app | `window.TIMING = {...}` below |
-| `scene.js` | **Claude** | the video's visuals, written only with the kit API (`studio/scenes/KIT.md`) |
+| `scene.js` | **Claude** | the video's visuals, written only with the kit API (`studio/scenes/KIT.md`); in template mode the app writes it from Claude's filled-in templates (`scenes.json`, `studio/templates.py`) |
 
 `window.TIMING` (seconds; the narration is the clock):
 
@@ -22,6 +23,9 @@ that draws the explanation, timed to the narration; the app records that page fr
   header: "Maths · Real Numbers",              // breadcrumb top-left ("" = none)
   handle: "@explainyy__",                      // brand top-right ("" = none)
   palette: "night",                            // kit palette id
+  ambient_fps: 12,                             // optional: the presenter's idle motion steps at this rate (template
+                                               //   pages), so frames between steps are identical and recorded once
+  outline: ["...", ...],                       // optional, while drawing: one line per scene of the whole video
   scenes: [ { index: 0, heading: "Real Numbers क्या हैं?", start: 2.2, end: 9.8,
               sentences: [ { text: "...", start: 2.2, end: 5.1,
                              words: [ { text: "Number", start: 2.2, end: 2.5 }, ... ] } ] } ]
@@ -41,6 +45,11 @@ that draws the explanation, timed to the narration; the app records that page fr
 - `window.__duration`: `TIMING.duration`.
 - The kit draws on its own: background, header, handle, progress bar and the caption bar (the sentence being
   spoken), so `scene.js` only adds the explanation.
+
+While a chapter is being drawn, the rest of the video may not be voiced yet (`studio/jobs.py` draws each chapter
+as soon as its scenes are timed): its `timing.js` then holds the scenes only up to the chapter's last, a
+provisional `duration` and the `outline`. Times never move: a scene's times depend only on the scenes before it.
+Before the chapter is recorded the app rewrites `timing.js` with the whole video's timing (`visuals.write_timing`).
 
 ## Recorder: `studio/render/browser.py`
 

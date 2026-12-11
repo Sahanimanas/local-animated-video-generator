@@ -71,6 +71,7 @@ def public_settings(data: dict) -> dict:
             "theme": data.get("theme", "system"), "sarvam_key_set": bool(key),
             "claude": data.get("claude", ""), "claude_model": data.get("claude_model", ""),
             "claude_parallel": settings.claude_parallel(data),
+            "template_minutes": settings.template_minutes(data), "sarvam_parallel": settings.sarvam_parallel(data),
             "sarvam_key_masked": settings.masked(key), "last": data.get("last") or {}}
 
 

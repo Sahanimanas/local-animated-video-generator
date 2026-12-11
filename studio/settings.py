@@ -25,19 +25,35 @@ DEFAULTS = {
     "claude_model": "",    # "" = Claude Code's default; opus | sonnet
     "claude_config_dir": "",  # CLAUDE_CONFIG_DIR for that CLI ("" = its default)
     "claude_parallel": 6,  # AI scenes: Claude agents drawing chapters at the same time (1-12)
+    "template_minutes": 10,  # AI scenes: videos at least this long fill in scene templates instead (0 = never)
+    "sarvam_parallel": 4,  # Sarvam requests at the same time (1-8)
     "last": {},            # the form as it was last used
 }
 
 _lock = threading.Lock()
 
 
+def _int(data: dict, key: str, lo: int, hi: int) -> int:
+    try:
+        v = data.get(key)
+        return max(lo, min(hi, int(DEFAULTS[key] if v is None or v == "" else v)))
+    except (TypeError, ValueError):
+        return DEFAULTS[key]
+
+
+def template_minutes(data: dict | None = None) -> int:
+    """AI scenes switch from free-form pages to filled-in templates for videos at least this many minutes long."""
+    return _int(data if data is not None else load(), "template_minutes", 0, 600)
+
+
+def sarvam_parallel(data: dict | None = None) -> int:
+    """How many scenes Sarvam voices at the same time."""
+    return _int(data if data is not None else load(), "sarvam_parallel", 1, 8)
+
+
 def claude_parallel(data: dict | None = None) -> int:
     """How many Claude agents draw AI-scene chapters at once."""
-    data = data if data is not None else load()
-    try:
-        return max(1, min(12, int(data.get("claude_parallel") or 6)))
-    except (TypeError, ValueError):
-        return 6
+    return _int(data if data is not None else load(), "claude_parallel", 1, 12)
 
 
 def load() -> dict:

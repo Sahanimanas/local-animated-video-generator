@@ -66,7 +66,7 @@ For every voice: **no digits or symbols** (टू, बटा, की पाव�
 **commas where a teacher breathes** (especially before an answer: "जवाब है, टू एक्स"), "?" for questions, short
 sentences (under ~20 words), and short scenes for Parler (under ~350 characters).
 
-## Visuals: AI scenes (Claude) or text only
+## Visuals: AI scenes, AI templates or text only
 
 **AI scenes** (the default when the `claude` CLI is installed): after the voice and timing, Claude Code on this
 PC writes the video's visuals as a web page with the scene kit (`studio/scenes/`): for maths and science a
@@ -84,15 +84,36 @@ then the page is recorded frame by frame in headless Edge (4 browsers, ~42 fps a
   Claude time for one page was about 2.5 min + 6 s a sentence (learnt in `stats.json`), so with 6 agents a
   5-minute video (61 sentences) needs about 3.5 min instead of 8.5, and an hour (about 720 sentences, 24
   chapters of 30) about 4 rounds of 5.5 min, ~22 min, instead of ~100. Each agent uses your Claude plan.
+- **The stages overlap, chapter by chapter.** A chapter is drawn as soon as its scenes are voiced (it does not
+  wait for the rest of the narration), and recorded as soon as it is drawn and the whole narration is timed,
+  by up to 4 headless browsers in pieces of at most 1,200 frames. While Claude draws chapter 3, chapter 2 is
+  being recorded; a long video takes about as long as its slowest stage, not the sum of all of them. The time
+  estimate simulates this chapter by chapter.
+- **Scene templates for long videos.** From "Long videos use scene templates from" (Settings, default 10
+  minutes), or always with **AI templates**, Claude does not write the page: it fills in ready-made, tested
+  templates (chalkboard steps, formula card, number line, factor tree, plot, building tour, timeline, flow,
+  key points, summary card; `studio/scenes/TEMPLATES.md`) as JSON in one turn, with no tools and no checking
+  rounds, and the app turns that into the page and checks it once. Chapters are then about 5 minutes of
+  narration each. Short videos keep the free-form scenes.
+- **Still frames are recorded once.** After each seek the recorder compares the page's visible state with the
+  frame before (in the page, ~1-2 ms); an identical frame is repeated instead of captured again (~65 ms). AI
+  pages step the presenter's idle motion (breathing, blinking, lips), camera drift and the progress bar at 12 a
+  second, like hand-drawn animation, so frames between steps repeat. Measured on the Real Numbers and Qutub
+  Minar pages: 25-32% of frames reused, recording 18-30% faster (without the stepping almost every frame
+  differs). The log says how many frames were reused.
 - If Claude cannot draw a chapter (an error, a usage limit), that chapter shows its scene headings and the rest
-  of the video keeps its drawings; only if no chapter could be drawn is the video made with the text style.
-- Each chapter's `scene.js` is cached: the same script and format again costs no Claude time.
-- Settings: the Claude CLI path, the model (default, Opus or Sonnet), agents at once. Claude uses your Claude
-  Code login.
+  of the video keeps its drawings; only if no chapter could be drawn is the video made with the text style. A
+  chapter whose page breaks while it is being recorded is recorded again with its headings.
+- Each chapter's `scene.js` is cached by its own scenes: the same script and format again costs no Claude time,
+  and changing one scene re-draws only its chapter.
+- Settings: the Claude CLI path, the model (default, Opus or Sonnet), agents at once, the length from which
+  templates are used. Claude uses your Claude Code login.
 - How it fits together: `studio/scenes/CONTRACT.md`; the kit API Claude gets: `studio/scenes/KIT.md`; the
   examples it learns from: `studio/scenes/examples/`. A chapter page can be watched by hand: open
   `<job>/visuals/ch01/index.html` in a browser (scrubber at the bottom); each chapter folder has Claude's full
   output in `claude.log`.
+
+**AI templates**: the template mode above for any length: the fastest AI scenes.
 
 **Text only**: the animated caption styles below, no Claude, fastest.
 
@@ -105,7 +126,7 @@ then the page is recorded frame by frame in headless Edge (4 browsers, ~42 fps a
 | 1:1 | 1080 × 1080 | Square posts |
 | 4:5 | 1080 × 1350 | Portrait posts |
 
-720p halves the render time roughly; 24, 30 or 60 fps.
+720p halves the render time roughly; 24, 25, 30 or 60 fps (25 records 17% fewer frames than 30).
 
 ## Voices
 
@@ -118,6 +139,9 @@ then the page is recorded frame by frame in headless Edge (4 browsers, ~42 fps a
 
 The local engines are the reel pipeline's speech engine (`..\insta reel\_pipeline\speech_engine`, each
 model in its own venv); its folder can be changed in Settings. **Preview voice** voices a short sample.
+
+Sarvam voices 4 scenes at once ("Sarvam scenes at once" in Settings; lower it if Sarvam reports a rate
+limit), in script order so the first chapters are ready first.
 
 Voiced scenes are cached (`%LOCALAPPDATA%\VideoStudio\cache\voice`), keyed by engine, voice, pace and text:
 rendering the same script again in another ratio, style or palette costs no voice time (and no Sarvam credits).

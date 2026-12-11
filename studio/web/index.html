@@ -464,6 +464,17 @@
         <p class="muted small" id="sKeyInfo">Saved on this PC only (outside the project folder).</p>
       </div>
       <div class="field">
+        <label for="sSarPar">Sarvam scenes at once</label>
+        <select id="sSarPar">
+          <option value="1">1: one scene at a time</option>
+          <option value="2">2</option>
+          <option value="4">4 (recommended)</option>
+          <option value="6">6</option>
+          <option value="8">8</option>
+        </select>
+        <p class="hint">Scenes are sent to Sarvam side by side. Lower it if Sarvam reports a rate limit.</p>
+      </div>
+      <div class="field">
         <label for="sOut">Output folder</label>
         <div class="input-group">
           <input id="sOut" type="text" spellcheck="false">
@@ -503,6 +514,18 @@
           <option value="12">12</option>
         </select>
         <p class="hint">Longer videos are cut into chapters that several Claude agents draw at the same time. More agents finish sooner but use your Claude plan faster.</p>
+      </div>
+      <div class="field">
+        <label for="sTpl">Long videos use scene templates from <span class="opt">AI scenes</span></label>
+        <select id="sTpl">
+          <option value="0">Never: Claude always draws freely</option>
+          <option value="5">5 minutes</option>
+          <option value="10">10 minutes (recommended)</option>
+          <option value="15">15 minutes</option>
+          <option value="20">20 minutes</option>
+          <option value="30">30 minutes</option>
+        </select>
+        <p class="hint">From this length, Claude fills in ready-made scene templates (chalkboard steps, number line, factor tree, building tour, summary card) instead of drawing every scene and checking it. Much faster for long videos.</p>
       </div>
       <div class="row-2">
         <div class="field">

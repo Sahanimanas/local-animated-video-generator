@@ -194,18 +194,21 @@ function renderRatios() {
       el("span", { class: "r-use", text: RATIO_INFO[r] ? RATIO_INFO[r].use : "" })));
   }
 }
-const VIS_HINT = {
-  ai: "Claude on this PC draws the explanation: a presenter and board for maths, the building or place for history, timed to every sentence. Longer videos are split into chapters drawn by several Claude agents at once (Settings). Adds a few minutes.",
-  style: "Animated captions only, in the style below. Fastest.",
-};
+function visHint(v) {
+  const mins = Number(S.state.settings.template_minutes || 0);
+  if (v === "ai") return "Claude on this PC draws the explanation: a presenter and board for maths, the building or place for history, timed to every sentence. Several Claude agents draw chapters at once, and each chapter is recorded as soon as it is drawn."
+    + (mins ? ` Videos of ${mins} minutes or more fill in scene templates instead, so they finish much sooner (Settings).` : "");
+  if (v === "templates") return "Claude fills in ready-made, tested scene templates (chalkboard steps, number line, factor tree, building tour, summary card) in one go, with no checking rounds. The fastest AI scenes, made for long videos.";
+  return "Animated captions only, in the style below. Fastest.";
+}
+const VIS_LABEL = { ai: "AI scenes", templates: "AI templates", style: "Text only" };
 function renderVisuals() {
   const ok = S.state.claude_ok;
-  if (!ok && S.form.visuals === "ai") S.form.visuals = "style";
-  renderSeg("visuals", ["ai", "style"], "visuals", v => (v === "ai" ? "AI scenes (Claude)" : "Text only"));
-  const ai = document.querySelector("#visuals button");
-  if (!ok && ai) { ai.disabled = true; ai.title = "The claude CLI was not found (Settings)"; }
-  $("#visHint").textContent = ok ? VIS_HINT[S.form.visuals] : "AI scenes need Claude Code (the claude CLI) on this PC.";
-  $("#styles").dataset.dim = S.form.visuals === "ai" ? "1" : "";
+  if (!ok && S.form.visuals !== "style") S.form.visuals = "style";
+  renderSeg("visuals", ["ai", "templates", "style"], "visuals", v => VIS_LABEL[v]);
+  $$("#visuals button").slice(0, 2).forEach(b => { if (!ok) { b.disabled = true; b.title = "The claude CLI was not found (Settings)"; } });
+  $("#visHint").textContent = ok ? visHint(S.form.visuals) : "AI scenes need Claude Code (the claude CLI) on this PC.";
+  $("#styles").dataset.dim = S.form.visuals !== "style" ? "1" : "";
 }
 
 function renderSeg(id, values, key, label) {
@@ -215,7 +218,7 @@ function renderSeg(id, values, key, label) {
     const b = el("button", { type: "button", role: "radio", "aria-checked": String(S.form[key] == v), text: label(v) });
     b.addEventListener("click", () => {
       S.form[key] = v;
-      if (key === "visuals") { $("#visHint").textContent = VIS_HINT[v]; $("#styles").dataset.dim = v === "ai" ? "1" : ""; }
+      if (key === "visuals") { $("#visHint").textContent = visHint(v); $("#styles").dataset.dim = v !== "style" ? "1" : ""; }
       $$("button", box).forEach(x => x.setAttribute("aria-checked", String(x === b)));
       changed();
     });
@@ -424,8 +427,10 @@ async function runEstimate() {
     if (e.cached_scenes > 0) {
       $("#estStages").append(el("li", { class: "est-cached", style: { gridColumn: "1 / -1" }, text: `${e.cached_scenes} of ${e.scenes} scene${e.scenes === 1 ? "" : "s"} already voiced: reused from the cache` }));
     }
-    if (st.visuals > 0 && e.chapters > 1) {
-      $("#estStages").append(el("li", { class: "est-cached", style: { gridColumn: "1 / -1" }, text: `Visuals in ${e.chapters} chapters, ${e.agents} Claude agents drawing at the same time` }));
+    if (e.chapters > 1 || e.mode === "templates") {
+      const how = e.mode === "templates" ? "Scene templates" : "Visuals";
+      const agents = e.agents > 1 ? `${e.agents} Claude agents at a time` : "one Claude agent";
+      $("#estStages").append(el("li", { class: "est-cached", style: { gridColumn: "1 / -1" }, text: `${how} in ${e.chapters} chapter${e.chapters === 1 ? "" : "s"}, ${agents}; each chapter is recorded as soon as it is drawn` }));
     }
   } catch (err) {
     if (seq === estSeq) $("#estText").textContent = "Couldn't estimate: " + err.message;
@@ -680,6 +685,12 @@ function openSettings(focusId) {
   const par = String(st.claude_parallel || 6);
   if (!$(`#sPar option[value="${par}"]`)) $("#sPar").append(new Option(par, par));
   $("#sPar").value = par;
+  const tpl = String(st.template_minutes ?? 10);
+  if (!$(`#sTpl option[value="${tpl}"]`)) $("#sTpl").append(new Option(`${tpl} minutes`, tpl));
+  $("#sTpl").value = tpl;
+  const sar = String(st.sarvam_parallel || 4);
+  if (!$(`#sSarPar option[value="${sar}"]`)) $("#sSarPar").append(new Option(sar, sar));
+  $("#sSarPar").value = sar;
   $("#sEnc").value = st.encoder || "auto";
   $("#sEnc").querySelector('option[value="h264_nvenc"]').disabled = !S.state.nvenc;
   $$(".browse").forEach(b => { b.hidden = !S.state.windowed; });
@@ -698,6 +709,8 @@ async function saveSettings() {
   if ($("#sClaude").value.trim() !== (st.claude || "")) changes.claude = $("#sClaude").value.trim();
   if ($("#sModel").value !== (st.claude_model || "")) changes.claude_model = $("#sModel").value;
   if (Number($("#sPar").value) !== (st.claude_parallel || 6)) changes.claude_parallel = Number($("#sPar").value);
+  if (Number($("#sTpl").value) !== Number(st.template_minutes ?? 10)) changes.template_minutes = Number($("#sTpl").value);
+  if (Number($("#sSarPar").value) !== (st.sarvam_parallel || 4)) changes.sarvam_parallel = Number($("#sSarPar").value);
   if ($("#sEnc").value !== (st.encoder || "auto")) changes.encoder = $("#sEnc").value;
   if (!Object.keys(changes).length) { $("#settings").close(); return; }
   const btn = $("#settingsSave");
@@ -806,7 +819,7 @@ async function boot() {
   fillFormFromState();
   renderRatios();
   renderSeg("quality", [720, 1080], "quality", v => `${v}p`);
-  renderSeg("fps", [24, 30, 60], "fps", v => `${v}`);
+  renderSeg("fps", [24, 25, 30, 60], "fps", v => `${v}`);
   renderVisuals();
   renderEngines();
   renderVoicePanel();
@@ -885,7 +898,7 @@ function applyForm(f) {
   if (S.state.fonts.includes(S.form.font)) $("#font").value = S.form.font;
   renderRatios();
   renderSeg("quality", [720, 1080], "quality", v => `${v}p`);
-  renderSeg("fps", [24, 30, 60], "fps", v => `${v}`);
+  renderSeg("fps", [24, 25, 30, 60], "fps", v => `${v}`);
   renderVisuals();
   renderEngines();
   renderVoicePanel();

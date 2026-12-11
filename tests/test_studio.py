@@ -301,7 +301,7 @@ class JobFormTests(unittest.TestCase):
         self.jobs = jobs
 
     def test_clean_form(self):
-        f = self.jobs.clean_form({"ratio": "3:2", "quality": 900, "fps": 25, "pace": 5, "engine": "x",
+        f = self.jobs.clean_form({"ratio": "3:2", "quality": 900, "fps": 27, "pace": 5, "engine": "x",
                                   "palette": "nope", "style": "nope", "font": "Comic Sans", "handle": "h" * 100,
                                   "unknown": 1})
         self.assertEqual(f["ratio"], "9:16")
@@ -316,6 +316,9 @@ class JobFormTests(unittest.TestCase):
         self.assertNotIn("unknown", f)
         g = self.jobs.clean_form({"ratio": "16:9", "quality": "720", "fps": "60", "pace": 0.1, "style": "slides"})
         self.assertEqual((g["ratio"], g["quality"], g["fps"], g["pace"], g["style"]), ("16:9", 720, 60, 0.5, "slides"))
+        self.assertEqual(self.jobs.clean_form({"fps": "25"})["fps"], 25)
+        self.assertEqual(self.jobs.clean_form({"visuals": "templates"})["visuals"], "templates")
+        self.assertEqual(self.jobs.clean_form({"visuals": "nope"})["visuals"], "style")
 
     def test_voice_key(self):
         base = self.jobs.clean_form({"engine": "sarvam", "voice": "shubh", "model": "bulbul:v3", "pace": 1.0})
