@@ -2,7 +2,8 @@
 
 The browser is driven over the DevTools protocol through a small standard-library WebSocket client (no new
 dependencies). For each frame: `__seek(t)` (awaited), read `window.__errors`, `Page.captureScreenshot`; the
-JPEG/PNG frames go to FFmpeg as an image pipe from a separate thread, so capturing and encoding overlap.
+JPEG/PNG frames go to FFmpeg as an image pipe from a separate thread, so capturing and encoding overlap. A frame
+whose page looks exactly like the previous frame's (compared in the page, _SAME_FN) reuses that frame's image.
 
     segment_html(plan, start, end, out, encoder)   one frame range -> a video-only segment (a child process)
     still_html(plan, t, out_png)                   one picture (Claude looks at these to check its scenes)
@@ -42,6 +43,58 @@ BROWSERS = [
 
 READY_TIMEOUT = 60.0   # page load + fonts + scene.js building everything
 SEEK_TIMEOUT = 20.0    # one __seek(t); a kit seek should take a few ms
+
+# Still frames are recorded once (segment_html): after each seek the page compares its whole visual state with the
+# state at the previous seek, in the same Runtime.evaluate round trip. The state is the serialised DOM (inline
+# styles and SVG attributes included) + the CSSOM rules + the scroll position, kept in the page and compared as a
+# string (exact, no hash collisions; ~1-3 ms a frame at 1080p against ~60 ms for a screenshot). It answers
+# 1 = same as the previous seek (reuse its image), 2 = changed, 0 = cannot tell: anything the DOM does not show
+# (<canvas>, <video>, <iframe>, <embed>, <object>, running Web Animations, shadow roots, images or fonts still
+# loading) forgets the previous state, so such a page captures every frame.
+# Invisible parts are left out of the state, so a scene that keeps animating something hidden (an AI page's
+# K.every moving a road of a scene that is not on screen) still has still frames: an element with inline
+# display:none, or with opacity 0 (inline style, or the attribute on an SVG shape) that cannot move anything else
+# (an SVG child, or an absolutely/fixed positioned HTML element), is kept as its tag only. Not when the page could
+# still see inside it: it holds a gradient/pattern/clip/mask/marker/filter/symbol, the page has <use>, or the CSS
+# has :has() or an attribute selector followed by a sibling combinator.
+_SAME_FN = r"""(window.__studioSame || (window.__studioSame = function () {
+  const d = document, forget = () => { window.__studioPrev = null; return 0; };
+  if (d.fonts && d.fonts.status !== "loaded") return forget();
+  if (d.querySelector("canvas,video,iframe,embed,object")) return forget();
+  if (d.getAnimations && d.getAnimations().length) return forget();
+  for (const i of d.images) if (!i.complete) return forget();
+  for (const e of d.getElementsByTagName("*")) if (e.shadowRoot) return forget();
+  let css = "";
+  for (const s of d.styleSheets) { try { for (const r of s.cssRules) css += r.cssText; } catch (e) { return forget(); } }
+  const skip = new Set(), anc = new Set();
+  if (!d.querySelector("use") && !css.includes(":has(") && !/\]\s*[+~]/.test(css)) {
+    const REF = "linearGradient,radialGradient,pattern,clipPath,mask,marker,filter,symbol";
+    for (const e of d.querySelectorAll('[style*="display"],[style*="opacity"],[opacity]')) {
+      const svg = e instanceof SVGElement && !!e.ownerSVGElement;
+      let gone = e.style.display === "none";
+      if (!gone && (e.style.opacity === "0" || (svg && e.getAttribute("opacity") === "0")))
+        gone = svg || /^(absolute|fixed)$/.test(getComputedStyle(e).position);
+      if (gone && !e.matches(REF) && !e.querySelector(REF)) skip.add(e);
+    }
+    for (const e of skip) for (let p = e.parentElement; p && !anc.has(p); p = p.parentElement) anc.add(p);
+  }
+  const out = [scrollX + "," + scrollY, css];
+  const ser = (n) => {
+    if (n.nodeType !== 1) { if (n.nodeType === 3) out.push("\u0001" + n.data); return; }
+    if (skip.has(n)) { out.push("\u0002" + n.tagName); return; }
+    if (!anc.has(n)) { out.push(n.outerHTML); return; }
+    let open = "\u0003" + n.tagName;
+    for (const a of n.attributes) open += " " + a.name + "=\u0004" + a.value + "\u0004";
+    out.push(open);
+    for (const c of n.childNodes) ser(c);
+    out.push("\u0005");
+  };
+  ser(d.documentElement);
+  const now = out.join("\u0006");
+  const same = now === window.__studioPrev;
+  window.__studioPrev = now;
+  return same ? 1 : 2;
+}))()"""
 
 
 class PageError(RuntimeError):
@@ -209,7 +262,12 @@ class CDP:
 
 # ---------------------------------------------------------------------- the browser process
 class Browser:
-    def __init__(self, width: int, height: int, exe: str | None = None, gpu: bool = False):
+    def __init__(self, width: int, height: int, exe: str | None = None, gpu: bool = False, exact: bool = False):
+        """exact: --disable-partial-raster, so the picture is a function of the page alone. With partial raster
+        (the default) Chrome re-rasters only the changed part of a tile, and the same DOM can come out with
+        anti-aliased edges a few levels apart depending on the frame before (measured: 25 of 115 unchanged frames
+        of a Qutub Minar page, max 43 levels at edges); a reused still frame would then differ from a fresh one.
+        Costs ~5% per screenshot."""
         self.exe = find_browser(exe)
         self.profile = tempfile.mkdtemp(prefix="studio-rec-")
         args = [self.exe, "--headless=new", "--remote-debugging-port=0", f"--user-data-dir={self.profile}",
@@ -219,6 +277,8 @@ class Browser:
                 "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows",
                 "--disable-features=Translate,MediaRouter,OptimizationHints", "--font-render-hinting=none"]
         args += ["--enable-gpu", "--use-angle=d3d11"] if gpu else ["--disable-gpu"]
+        if exact:
+            args.append("--disable-partial-raster")
         args.append("about:blank")
         self.proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                      stderr=subprocess.DEVNULL, creationflags=_NO_WINDOW)
@@ -282,18 +342,22 @@ class Recorder:
     """One browser, one page with the scene loaded, ready to seek and capture. With chapter pages
     (plan["pages"]), load() switches the same browser tab to another chapter's page."""
 
-    def __init__(self, plan: dict, fmt: str = "jpeg", quality: int = 92, strict: bool = True, at: float = 0.0):
+    def __init__(self, plan: dict, fmt: str = "jpeg", quality: int = 92, strict: bool = True, at: float = 0.0,
+                 dedup: bool = False):
         """strict: raise PageError on any page error. Not strict (stills for Claude): collect them in .errors
-        and keep going as far as the page allows. at: the first time it will seek (picks the chapter page)."""
+        and keep going as far as the page allows. at: the first time it will seek (picks the chapter page).
+        dedup: frame() reuses the previous image while the page looks exactly the same (still frames)."""
         self.W, self.H = int(plan["width"]), int(plan["height"])
-        self.fmt, self.quality, self.strict = fmt, quality, strict
+        self.fmt, self.quality, self.strict, self.dedup = fmt, quality, strict, dedup
+        self._last: bytes | None = None  # frame(): the last image and the page it came from
+        self._last_index = ""
         self.errors: list[str] = []
         self.multi = len(plan.get("pages") or []) > 1
         self.index = ""  # the page loaded now
         first = page_for(plan, at)
         if not Path(first).is_file():  # before starting a browser
             raise PageError(f"the scene page {first} does not exist")
-        self.browser = Browser(self.W, self.H, plan.get("browser"), gpu=bool(plan.get("browser_gpu")))
+        self.browser = Browser(self.W, self.H, plan.get("browser"), gpu=bool(plan.get("browser_gpu")), exact=dedup)
         try:
             self.page = self.browser.new_page()
             self.page.call("Page.enable")
@@ -318,6 +382,7 @@ class Recorder:
             except (PageError, RuntimeError, OSError):
                 pass
         self.page.events.clear()  # the old page's exceptions and log errors
+        self._last = None  # never reuse an image of another page
         self.index = str(index)
         r = self.page.call("Page.navigate", {"url": file_url(index)})
         if r.get("errorText"):
@@ -381,21 +446,36 @@ class Recorder:
             for e in errs:
                 self._fail(str(e))
 
-    def seek(self, t: float) -> None:
+    def seek(self, t: float, compare: bool = False) -> bool:
+        """__seek(t), then check window.__errors. compare: also ask the page (same round trip, _SAME_FN) whether it
+        looks exactly as at the previous seek; returns True only then (always False without compare)."""
+        then = f"[(window.__errors || []).slice(0, 10), {_SAME_FN}]" if compare else "[(window.__errors || []).slice(0, 10), 0]"
         try:
-            errs = self.page.evaluate(
-                f"Promise.resolve(window.__seek({t:.6f})).then(() => (window.__errors || []).slice(0, 10))",
-                timeout=SEEK_TIMEOUT)
+            errs, same = self.page.evaluate(f"Promise.resolve(window.__seek({t:.6f})).then(() => {then})",
+                                            timeout=SEEK_TIMEOUT)
         except (PageError, RuntimeError, OSError) as e:
             if self.strict:
                 raise PageError(self._where(f"__seek({t:.3f}) failed: {e}")) from None
             self._fail(f"__seek({t:.3f}) failed: {e}")
-            return
+            return False
         if errs:
             if self.strict:
                 self._fail("; ".join(map(str, errs[:3])))
             for e in errs:
                 self._fail(str(e))
+            return False
+        return same == 1
+
+    def frame(self, t: float) -> tuple[bytes, bool]:
+        """Seek and capture frame time `t`, with still frames recorded once: when the page looks exactly as at the
+        previous frame() (same page, nothing changed, nothing the comparison cannot see), the previous image is
+        returned again instead of a new screenshot. Returns (image, reused)."""
+        same = self.seek(t, compare=self.dedup)
+        if same and self._last is not None and self._last_index == self.index:
+            return self._last, True
+        data = self.capture()
+        self._last, self._last_index = data, self.index
+        return data, False
 
     def capture(self) -> bytes:
         params = {"format": self.fmt, "captureBeyondViewport": False, "fromSurface": True, "optimizeForSpeed": True,
@@ -423,7 +503,9 @@ def page_rank(plan: dict, t: float) -> int:
 
 
 def segment_html(plan: dict, start: int, end: int, out: str, encoder: str, encoder_args, fmt: str = "jpeg") -> int:
-    """Record frames [start, end) to a video-only segment. Prints @@SEG progress and @@ERROR on a page error."""
+    """Record frames [start, end) to a video-only segment. Prints @@SEG progress and @@ERROR on a page error.
+    A frame that looks exactly like the one before it is not captured again (Recorder.frame); plan["dedup"] =
+    false turns that off. At the end, "@@DEDUP <captured> <frames>" says how many screenshots were taken."""
     fps = int(plan["fps"])
     codec = "mjpeg" if fmt == "jpeg" else "png"
     cmd = [plan["ffmpeg"], "-y", "-loglevel", "error", "-f", "image2pipe", "-c:v", codec, "-framerate", str(fps),
@@ -453,15 +535,17 @@ def segment_html(plan: dict, start: int, end: int, out: str, encoder: str, encod
         writer.start()
         rec = None
         code = 1
+        captured = 0
         try:
-            rec = Recorder(plan, fmt, at=frame_time(start, fps))
+            rec = Recorder(plan, fmt, at=frame_time(start, fps), dedup=bool(plan.get("dedup", True)))
             for i in range(start, end):
                 t = frame_time(i, fps)
                 index = page_for(plan, t)
                 if index != rec.index:  # the range crosses into another chapter's page
                     rec.load(index)
-                rec.seek(t)
-                frames_q.put(rec.capture())
+                data, reused = rec.frame(t)
+                captured += not reused
+                frames_q.put(data)
                 if err:
                     break
                 if (i - start) % 10 == 9:
@@ -480,6 +564,7 @@ def segment_html(plan: dict, start: int, end: int, out: str, encoder: str, encod
             code = ff.wait()
     if err:
         return 1
+    print(f"@@DEDUP {captured} {end - start}", flush=True)  # screenshots taken, frames written
     print(f"@@SEG {end - start}", flush=True)
     return 0 if code == 0 and Path(out).exists() else 1
 

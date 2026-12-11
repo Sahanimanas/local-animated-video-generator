@@ -39,6 +39,8 @@ K.box(fx, fy, fw, fh)            // a region by fractions of main
 K.region(x, y, w, h)
 K.progress(t, at, dur, "inOut")  // 0..1 eased; K.ease.{linear,in,out,inOut,outBack}; K.lerp; K.clamp
 K.every(t => { ... })            // your own per-frame code (pure function of t)
+K.ambient(t)     // t stepped at TIMING.ambient_fps (12 a second): use it for idle motion (sway, scrolling, weather)
+                 //   so frames between steps are identical and recorded once; hide what is not shown (opacity 0)
 ```
 
 ## Timeline options (accepted by every component)

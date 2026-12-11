@@ -33,6 +33,15 @@
   K.progress = (t, at, dur = 0.5, how = "inOut") => ease[how](clamp((t - at) / dur));
   K.rand = function (seed) { let s = (seed >>> 0) || 1; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; };
   let uidN = 0; const uid = (p = "k") => `${p}${++uidN}`;
+  /* ambient motion (the presenter's breathing, sway, blinks, waving and lip movement, camera drift, pin pulses,
+     the progress bar) is sampled at TIMING.ambient_fps when that is a positive number (e.g. 12): it then steps like
+     2D animation on twos/threes and the frames between two steps are identical, so the recorder captures them
+     once. Each frame shows the nearest step (k / ambient_fps), so the lips are at most half a step off the voice.
+     Without ambient_fps: every frame, exactly as before. Entrances, exits, pose changes and camera moves never are. */
+  const AMB = Number(T.ambient_fps) > 0 ? Number(T.ambient_fps) : 0;
+  const amb = (t) => (AMB ? Math.floor(t * AMB + 0.5) / AMB : t);
+  K.ambient = amb; K.ambientFps = AMB;
+  const f2 = (x) => Math.round(x * 100) / 100; // SVG numbers: 0.01 of a unit is far below a pixel
 
   /* ------------------------------------------------------------------ timing helpers */
   const sceneAt = (i) => { if (!scenes[i]) { misuse(`no scene ${i} (there are ${scenes.length})`); return null; } return scenes[i]; };
@@ -165,7 +174,7 @@
       case "left": op = clamp(p * 1.6); tf = `translateX(${(1 - o) * d}px)`; break;
       case "right": op = clamp(p * 1.6); tf = `translateX(${-(1 - o) * d}px)`; break;
       case "pop": op = clamp(p * 3); tf = `scale(${0.55 + 0.45 * ease.outBack(p)})`; break;
-      case "wipe": clip = `inset(-20% ${(1 - ease.inOut(p)) * 100}% -20% -2%)`; break;
+      case "wipe": clip = p >= 1 ? "" : `inset(-20% ${(1 - ease.inOut(p)) * 100}% -20% -2%)`; break; // done: no clip (tall lines, boxes)
       default: break;
     }
     if (it.exit === "fade") op *= ease.inOut(q);
@@ -292,7 +301,7 @@
       if (capCur !== cur) { capText.textContent = cur.text; capCur = cur; }
       capBox.style.opacity = String(ease.inOut(clamp((t - cur.start + 0.05) / 0.18)));
     }
-    prog.style.width = px(W * clamp(t / DUR));
+    prog.style.width = px(Math.round(W * clamp(amb(t) / DUR))); // whole pixels: unchanged while the bar has not moved one
     prog.style.display = progTrack.style.display = showProgress ? "" : "none";
     if (T.title && t < T.title_end) {
       title.style.visibility = "visible";
@@ -540,19 +549,25 @@
       const a = POSES[poses[k - 1].pose] || POSES.idle, bb = POSES[poses[k].pose] || POSES.idle, p = ease.inOut(clamp((t - poses[k].at) / 0.4));
       return a.map((v, i) => lerp(v, bb[i], p));
     };
+    const blinkLen = AMB ? Math.max(0.13, 1.01 / AMB) : 0.13; // sampled at ambient_fps, a blink still shows
     tracks.push((t) => {
+      const live = svg.style.visibility !== "hidden"; // set for this t just before (its track comes first)
+      const ta = live ? amb(t) : 0; // the ambient motion's clock (t without TIMING.ambient_fps); still while hidden
       const [la, lf, ra, rf] = poseAt(t);
       const cur = poses.filter((p) => p.at <= t).pop();
-      const waving = cur && cur.pose === "wave" ? Math.sin(t * 7) * 14 : 0;
-      Lw.setAttribute("transform", `translate(72 160) rotate(${la})`); L.fore.setAttribute("transform", `translate(0 48) rotate(${lf})`);
-      Rw.setAttribute("transform", `translate(128 160) rotate(${ra + waving * 0.3})`); R.fore.setAttribute("transform", `translate(0 48) rotate(${rf + waving})`);
-      const breathe = Math.sin(t * 1.9) * 1.2;
-      upper.setAttribute("transform", `translate(0 ${breathe * 0.4})`); head.setAttribute("transform", `translate(0 ${breathe * 0.6}) rotate(${Math.sin(t * 0.7) * 1.5} 100 140)`);
-      const blink = ((t + 0.37) % 3.7) < 0.13;
+      const waving = cur && cur.pose === "wave" ? Math.sin(ta * 7) * 14 : 0;
+      Lw.setAttribute("transform", `translate(72 160) rotate(${f2(la)})`); L.fore.setAttribute("transform", `translate(0 48) rotate(${f2(lf)})`);
+      Rw.setAttribute("transform", `translate(128 160) rotate(${f2(ra + waving * 0.3)})`); R.fore.setAttribute("transform", `translate(0 48) rotate(${f2(rf + waving)})`);
+      const breathe = Math.sin(ta * 1.9) * 1.2;
+      upper.setAttribute("transform", `translate(0 ${f2(breathe * 0.4)})`); head.setAttribute("transform", `translate(0 ${f2(breathe * 0.6)}) rotate(${f2(Math.sin(ta * 0.7) * 1.5)} 100 140)`);
+      const blink = ((ta + 0.37) % 3.7) < blinkLen;
       eyes.setAttribute("transform", blink ? "translate(0 106) scale(1 0.12) translate(0 -106)" : "");
       let open = 0;
-      for (const w of allWords) { if (w.start > t) break; if (t <= w.end) { const syl = Math.max(1, Math.round(w.text.length / 3)); open = 0.25 + 0.75 * Math.abs(Math.sin(Math.PI * syl * (t - w.start) / Math.max(0.05, w.end - w.start))); } }
-      mouth.setAttribute("ry", String(1.6 + open * 7)); mouth.setAttribute("rx", String(7 - open * 1.5));
+      for (const w of allWords) { // the lips follow the words on the ambient clock too (one step grid for all)
+        if (w.start > ta) break;
+        if (live && ta <= w.end) { const syl = Math.max(1, Math.round(w.text.length / 3)); open = 0.25 + 0.75 * Math.abs(Math.sin(Math.PI * syl * (ta - w.start) / Math.max(0.05, w.end - w.start))); }
+      }
+      mouth.setAttribute("ry", String(f2(1.6 + open * 7))); mouth.setAttribute("rx", String(f2(7 - open * 1.5)));
       smile.style.opacity = open > 0.05 ? "0" : "1"; mouth.style.opacity = open > 0.05 ? "1" : "0";
     });
     return { el: svg };
@@ -748,7 +763,7 @@
         const k = keys[i]; if (t < k.at) break;
         const p = ease.inOut(clamp((t - k.at) / (k.dur || 1.4)));
         const z = Math.exp(lerp(Math.log(st.zoom), Math.log(k.zoom != null ? k.zoom : st.zoom), p));
-        st = { x: lerp(st.x, k.x != null ? k.x : st.x, p), y: lerp(st.y, k.y != null ? k.y : st.y, p), zoom: z * (k.drift ? 1 + k.drift * Math.max(0, t - k.at - (k.dur || 1.4)) : 1) };
+        st = { x: lerp(st.x, k.x != null ? k.x : st.x, p), y: lerp(st.y, k.y != null ? k.y : st.y, p), zoom: z * (k.drift ? 1 + k.drift * Math.max(0, amb(t) - k.at - (k.dur || 1.4)) : 1) }; // drift: ambient
       }
       if (o.clamp !== false) { // never show past the edge of the world
         const s = s0 * st.zoom, hw = wb.w / (2 * s), hh = wb.h / (2 * s);
@@ -770,7 +785,8 @@
         const dx = pn.side === "left" ? -1 : pn.side === "right" ? 1 : 0, dy = pn.side === "top" ? -1 : pn.side === "bottom" ? 1 : 0;
         const L = pn.len * u, lx = x + dx * L, ly = y + dy * L;
         pn.dot.setAttribute("cx", x); pn.dot.setAttribute("cy", y); pn.ring.setAttribute("cx", x); pn.ring.setAttribute("cy", y);
-        pn.ring.setAttribute("r", String((10 + 10 * ((t * 1.3) % 1)) * u)); pn.ring.style.opacity = String(a * (1 - ((t * 1.3) % 1)));
+        const pulse = a > 0 ? (amb(t) * 1.3) % 1 : 0; // the ring's pulse is ambient motion (still while hidden)
+        pn.ring.setAttribute("r", String(f2((10 + 10 * pulse) * u))); pn.ring.style.opacity = String(a * (1 - pulse));
         pn.line.setAttribute("x1", x); pn.line.setAttribute("y1", y); pn.line.setAttribute("x2", lx); pn.line.setAttribute("y2", ly);
         [pn.dot, pn.line].forEach((e) => (e.style.opacity = String(a)));
         const r = pn.label.getBoundingClientRect(), lw = r.width / (stageScale || 1), lh = r.height / (stageScale || 1);
