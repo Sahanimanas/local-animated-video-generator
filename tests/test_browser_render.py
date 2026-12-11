@@ -214,8 +214,9 @@ def make_chapters(root: Path, colors: list[str], starts: list[float], duration: 
     for k, (color, start) in enumerate(zip(colors, starts)):
         d = root / f"ch{k + 1:02d}"
         d.mkdir(parents=True)
-        for name in ("kit.js", "kit.css"):
-            (d / name).write_bytes((KIT / name).read_bytes())
+        for name in ("kit.js", "kit.css", "templates.js"):  # templates.js: loaded by template.html when present
+            if (KIT / name).exists():
+                (d / name).write_bytes((KIT / name).read_bytes())
         (d / "index.html").write_bytes((KIT / "template.html").read_bytes())
         (d / "timing.js").write_text("window.TIMING = " + json.dumps(timing) + ";\n", encoding="utf-8")
         (d / "scene.js").write_text(chapter_scene(color), encoding="utf-8")
